@@ -101,8 +101,9 @@ def render_hero(preview=False):
     cfg = dict(CHAR)
     cfg.update({
         "output": os.path.join(OUT, "preview" if preview else "hero"),
-        "frame_size": [240, 240],
-        "anchor": [0.5, 0.7],
+        # Room below the feet too: dying towards the camera lies ~80 px low.
+        "frame_size": [240, 288],
+        "anchor": [0.5, 0.62],
         "directions": 2 if preview else 8,
         "samples": 10 if preview else 24,
         "armature": "HeroRig",
@@ -170,7 +171,7 @@ def render_ghoul():
     cfg = dict(CHAR)
     cfg.update({
         "output": os.path.join(OUT, "ghoul"),
-        "frame_size": [200, 200], "anchor": [0.5, 0.72], "directions": 8, "samples": 24,
+        "frame_size": [208, 256], "anchor": [0.5, 0.6], "directions": 8, "samples": 24,
         "armature": "GhoulRig", "shadow": True,
         "layers": [{"name": "ghoul", "collection": "Ghoul"}],
         "actions": actions_cfg(["idle", "walk", "attack", "hurt", "die"]),

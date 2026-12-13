@@ -224,8 +224,8 @@ _dur = sprite_set.get_frame_count(a) / sprite_set.get_fps(a) / move_speed
 # 角色比地图格子大：地图 48 px/单位，角色 64 px/单位，俯角相同
 CHAR = dict(OBLIQUE, pixels_per_unit=64.0, ambient=[0.13, 0.125, 0.12], key_energy=5.5)
 
-"frame_size": [240, 240],
-"anchor": [0.5, 0.7],    # 脚底在画面中的位置（比例）
+"frame_size": [240, 288],
+"anchor": [0.5, 0.62],   # 脚底在画面中的位置（比例）；脚下留出朝镜头倒地的空间
 ```
 
 - 俯角必须和地图相同，角色才“站”在地面上；`pixels_per_unit` 可以不同，只影响大小。1.85 m 的人物约 90 px 高
