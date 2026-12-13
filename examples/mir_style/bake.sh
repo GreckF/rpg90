@@ -12,10 +12,12 @@ A=res://examples/mir_style/assets
 #    fire ramp of ashen256 for the fireball's palette cycling. --tint adds the
 #    renders darkened by the night ambient (and a half-lit step) to the sample,
 #    so the palette also has the blue-grey tones night lighting produces.
+#    --weight: ~2600 character frames would otherwise outvote the 3 terrain
+#    sheets, yet the ground fills most of the screen.
 MANIFESTS=$(ls $R/*/manifest.json | paste -sd, -)
 "$GODOT" "${CLI[@]}" palette-from --manifest "$MANIFESTS" --colors 256 \
   --reserve res://addons/retro_iso/palettes/ashen256.gpl:fire \
-  --tint "0.2,0.24,0.42;0.55,0.55,0.7" --out $A/mir_auto.res
+  --tint "0.2,0.24,0.42;0.55,0.55,0.7" --weight terrain:12,props:4 --out $A/mir_auto.res
 PAL=$A/mir_auto.res
 
 # 2. Characters: every layer (outfits, hair, weapons, shadow) in one set each.

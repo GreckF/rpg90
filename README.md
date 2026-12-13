@@ -88,11 +88,13 @@ GODOT=/path/to/godot ./demo/bake_demo.sh
 
 ![边境村](docs/images/mir/night.png)
 
-`examples/mir_style/` 是一个完整的小场景：48×32 矩形格斜俯视、按格行走、纸娃娃换装、怪物 AI 与掉落、火球、昼夜切换、头顶名字和血条。手把手教程见 **[docs/TUTORIAL_MIR.md](docs/TUTORIAL_MIR.md)**。
+`examples/mir_style/` 是一个完整的小场景：48×32 矩形格斜俯视、按格行走、纸娃娃换装、怪物 AI 与掉落、火球、昼夜切换、写实比例的蒙皮人物。手把手教程见 **[docs/TUTORIAL_MIR.md](docs/TUTORIAL_MIR.md)**。
 
 ```bash
 godot --path . res://examples/mir_style/scenes/village.tscn
 ```
+
+让 AI 制作新角色（外观、武器、怪物）时，可以使用仓库自带的 Claude Code skill：[`.claude/skills/mir-character`](.claude/skills/mir-character/SKILL.md)。
 
 ## 目录
 

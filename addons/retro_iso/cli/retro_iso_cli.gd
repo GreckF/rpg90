@@ -17,6 +17,8 @@ extends SceneTree
 ##                 several
 ##                 [--tint "r,g,b;r,g,b"]   also sample the renders multiplied by
 ##                 these ambient colours so lit/night tones get palette entries
+##                 [--weight terrain:8]   manifests whose path contains "terrain"
+##                 count 8 times (ground covers most of the screen)
 ##   setup-project [--width 640 --height 360]
 ##
 ## --palette accepts a saved RetroPalette (.tres/.res) or a raw palette file.
@@ -134,7 +136,21 @@ func _palette_from(o: Dictionary) -> int:
 	var ms := PackedStringArray()
 	for m in o.get("manifest", "").split(","):
 		ms.append(_abs(m))
-	var imgs := RetroIsoBaker.collect_images(ms)
+	# --weight terrain:8,props:2  (manifests whose path contains the text count
+	# N times: give big screen areas such as the ground their share of colours)
+	var weights := {}
+	for spec: String in (o.get("weight", "") as String).split(",", false):
+		var kv := spec.split(":")
+		weights[kv[0]] = maxi(1, int(kv[1]) if kv.size() > 1 else 1)
+	var imgs := []
+	for m in ms:
+		var n := 1
+		for key: String in weights:
+			if key in m:
+				n = weights[key]
+		var part := RetroIsoBaker.collect_images(PackedStringArray([m]))
+		for k in n:
+			imgs.append_array(part)
 	var reserved := PackedColorArray([Color.BLACK])
 	var ranges := {}
 	# --reserve a.gpl:fire,b.gpl:water  (several specs separated by commas)

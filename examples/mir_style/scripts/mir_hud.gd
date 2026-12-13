@@ -5,9 +5,13 @@ extends CanvasLayer
 ## message log. It lives on a CanvasLayer above RetroScreen's layer, so the
 ## text stays crisp and is neither palettised nor darkened at night.
 
-const NAME_OFFSET := Vector2(0, -104)
+## Overhead layout, relative to the unit's feet: HP bar above the head,
+## name under the feet (as the classics did; neighbours' names never collide).
+const BAR_Y := -104.0
+const NAME_Y := 4.0
 
 var player: MirPlayer
+var _overlay: Control
 var _overhead := {}   # Node -> Control
 var _log: Label
 var _lines: Array[String] = []
@@ -23,6 +27,12 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Names, bars and numbers live in an overlay added before the status bar,
+	# so the bar always covers them.
+	_overlay = Control.new()
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_overlay)
 	_build_bottom_bar()
 
 
@@ -143,7 +153,7 @@ func _process(_delta: float) -> void:
 		var c: Control = _overhead.get(unit)
 		if c == null:
 			c = _make_overhead(unit)
-		c.position = (_to_screen(unit.position) + NAME_OFFSET).round()
+		c.position = _to_screen(unit.position).round()
 		var bar: ProgressBar = c.get_node("Bar")
 		bar.max_value = unit.max_hp
 		bar.value = unit.hp
@@ -166,23 +176,23 @@ func _make_overhead(u: MirUnit) -> Control:
 	var name_l := _label(13, Color(0.75, 0.95, 1.0) if u is MirPlayer else Color(1.0, 0.92, 0.75))
 	name_l.text = u.display_name if u is MirPlayer else "%s Lv.%d" % [u.display_name, u.level]
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.position = Vector2(-80, -20)
+	name_l.position = Vector2(-80, NAME_Y)
 	name_l.size = Vector2(160, 18)
 	root.add_child(name_l)
 	var bar := _bar(Color(0.2, 0.85, 0.2) if u is MirPlayer else Color(0.85, 0.15, 0.1), 40)
 	bar.name = "Bar"
 	bar.custom_minimum_size = Vector2(40, 4)
 	bar.size = Vector2(40, 4)
-	bar.position = Vector2(-20, 0)
+	bar.position = Vector2(-20, BAR_Y)
 	root.add_child(bar)
-	add_child(root)
+	_overlay.add_child(root)
 	_overhead[u] = root
 	return root
 
 
 func _make_item_label(it: Node) -> Control:
 	var l := _label(12, Color(1.0, 0.85, 0.3))
-	add_child(l)
+	_overlay.add_child(l)
 	_overhead[it] = l
 	return l
 
@@ -190,7 +200,7 @@ func _make_item_label(it: Node) -> Control:
 func _on_damaged(u: MirUnit, amount: int, _source: MirUnit) -> void:
 	var l := _label(16, Color(1.0, 0.3, 0.2) if u is MirPlayer else Color(1.0, 0.95, 0.5))
 	l.text = "-%d" % amount
-	add_child(l)
+	_overlay.add_child(l)
 	var start := _to_screen(u.position) + Vector2(randf_range(-12, 6), -84)
 	l.position = start
 	var tw := create_tween().set_parallel()
