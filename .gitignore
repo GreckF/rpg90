@@ -1,0 +1,4 @@
+demo/renders/
+*.tmp
+.godot/
+__pycache__/

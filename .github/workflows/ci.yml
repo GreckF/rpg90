@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot 4.3
+        run: |
+          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.3-stable_linux.x86_64 godot
+      - name: Import project
+        run: ./godot --headless --editor --path . --quit-after 300 || true
+      - name: Run tests
+        run: ./godot --headless --path . --script res://tests/run_tests.gd
+      - name: Blender script syntax
+        run: python3 -m py_compile addons/retro_iso/blender/render_iso_sprites.py demo/blender/make_demo_assets.py tools/make_palettes.py
