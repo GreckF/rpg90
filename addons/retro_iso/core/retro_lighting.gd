@@ -21,6 +21,7 @@ const GLOBALS := {
 	"retro_light_data": ["sampler2D", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null],
 	"retro_light_params": ["vec4", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, 8, 0.3, 1)],
 	"retro_ambient": ["vec4", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, 1, 1, 0)],
+	"retro_projection": ["vec4", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(2, 0, 0, 0)],
 }
 
 static var _shared := {}

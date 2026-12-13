@@ -19,6 +19,8 @@ func _init() -> void:
 	test_lut_matches_exact()
 	test_median_cut()
 	test_baker()
+	test_sliced_tiles()
+	test_ground_squash()
 	test_actor()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
@@ -89,6 +91,18 @@ func test_median_cut() -> void:
 	var pal := RetroPalette.from_images([img], 16, PackedColorArray([Color.BLACK]))
 	check(pal.size() == 16, "median cut gives requested count (%d)" % pal.size())
 	check(pal.colors[0] == Color.BLACK, "reserved colour kept first")
+	# Tinting adds dark copies of the sample, so the palette gains dark tones.
+	var bright := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	bright.fill(Color(0.9, 0.8, 0.6))
+	bright.fill_rect(Rect2i(0, 0, 8, 16), Color(0.6, 0.9, 0.7))
+	var plain := RetroPalette.from_images([bright], 8, PackedColorArray([Color.BLACK]))
+	var tinted := RetroPalette.from_images([bright], 8, PackedColorArray([Color.BLACK]), PackedColorArray([Color(0.2, 0.24, 0.42)]))
+	var darkest := func(p: RetroPalette) -> float:
+		var lo := 1.0
+		for c in p.colors.slice(1):
+			lo = minf(lo, c.get_luminance())
+		return lo
+	check(darkest.call(plain) > 0.5 and darkest.call(tinted) < 0.3, "tint adds night tones to the palette")
 
 
 func test_baker() -> void:
@@ -123,6 +137,42 @@ func test_baker() -> void:
 	check(ResourceSaver.save(s, "user://_bake_test.res") == OK, "saves")
 	var re: IsoSpriteSet = ResourceLoader.load("user://_bake_test.res", "", ResourceLoader.CACHE_MODE_IGNORE)
 	check(re.pages[0].get_image() != null and re.pages[0].get_width() > 0, "atlas survives save/load")
+
+
+func test_sliced_tiles() -> void:
+	# Two 32x16 "sheets" sliced 2x2 into 16x8 rectangular (oblique) tiles.
+	var dir := OS.get_user_data_dir().path_join("_tiles_test")
+	var m := {
+		"format": "retro_iso_manifest", "version": 1, "frame_size": [32, 16], "anchor": [16, 8],
+		"directions": 1, "layers": ["grass", "road"], "shadow": false, "prop_azimuth": 0.0,
+		"actions": [{"name": "static", "frames": 1, "fps": 1, "loop": true}],
+	}
+	for i in 2:
+		var p := dir.path_join("%s/static/d00_f000.png" % m["layers"][i])
+		DirAccess.make_dir_recursive_absolute(p.get_base_dir())
+		var img := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.2, 0.6, 0.2) if i == 0 else Color(0.6, 0.4, 0.2))
+		img.save_png(p)
+	var mf := FileAccess.open(dir.path_join("manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify(m))
+	mf.close()
+	var ts := RetroIsoBaker.bake_tileset(dir.path_join("manifest.json"), null, {"slice": Vector2i(2, 2), "quantize": false})
+	check(ts != null and ts.tile_shape == TileSet.TILE_SHAPE_SQUARE, "prop_azimuth 0 -> square tiles")
+	check(ts.tile_size == Vector2i(16, 8), "tile size = sheet / slice")
+	var src := ts.get_source(0) as TileSetAtlasSource
+	check(src.get_tiles_count() == 8, "2 sheets x 2x2 tiles")
+	check(RetroIsoBaker.sheet_coords(ts, 1, Vector2i(3, -1)) == Vector2i(1, 3), "sheet_coords wraps cells into the sheet")
+	check(src.has_tile(RetroIsoBaker.sheet_coords(ts, 1, Vector2i(5, 4))), "sheet_coords hits a real tile")
+
+
+func test_ground_squash() -> void:
+	var old := IsoMath.ground_squash
+	IsoMath.ground_squash = IsoMath.squash_for_elevation(rad_to_deg(asin(2.0 / 3.0)))
+	check(is_equal_approx(IsoMath.ground_squash, 2.0 / 3.0), "squash = sin(elevation)")
+	var g := Vector2(30, -12)
+	check(IsoMath.screen_to_ground(IsoMath.ground_to_screen(g)).is_equal_approx(g), "ground roundtrip with oblique squash")
+	check(is_equal_approx(IsoMath.ground_distance(Vector2.ZERO, Vector2(0, 32)), 48.0), "32 px down = 48 ground px at 2/3")
+	IsoMath.ground_squash = old
 
 
 func test_actor() -> void:

@@ -7,4 +7,3 @@ shader = ExtResource("1")
 shader_parameter/light_mode = 2
 shader_parameter/fade = 0.0
 shader_parameter/tint = Color(1, 1, 1, 1)
-shader_parameter/ground_squash = 2.0

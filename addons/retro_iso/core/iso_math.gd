@@ -1,8 +1,15 @@
 class_name IsoMath
 extends RefCounted
-## Helpers for 2:1 dimetric ("isometric") projection, matching the camera the
-## Blender render script uses (orthographic, 30 deg elevation, 45 deg azimuth
-## for grid-aligned props).
+## Helpers for the orthographic ground projection used by RetroIso, matching
+## the camera of the Blender render script.
+##
+## Two common set-ups:
+## - Isometric / dimetric (Diablo, Fallout): elevation 30 deg, grid turned
+##   45 deg, 64x32 diamond tiles, [member ground_squash] = 0.5.
+## - Oblique top-down (Legend-of-Mir-like 2D MMOs): elevation ~41.8 deg,
+##   grid aligned with the screen, 48x32 rectangular tiles,
+##   [member ground_squash] = 2/3.
+## [RetroScreen.ground_squash] sets the value for the running game.
 ##
 ## Conventions shared by every part of RetroIso:
 ## - Ground tiles are diamonds TILE_W x TILE_H (64 x 32 by default).
@@ -14,8 +21,17 @@ extends RefCounted
 
 const TILE_W := 64
 const TILE_H := 32
-## Vertical squash of the ground plane: sin(elevation). 0.5 for 2:1.
+## Default vertical squash of the ground plane: sin(elevation). 0.5 for 2:1.
 const GROUND_SQUASH := 0.5
+
+## Current vertical squash of the ground plane, sin(camera elevation).
+## Used by direction picking, ground distances and light ellipses.
+static var ground_squash := GROUND_SQUASH
+
+
+## sin(elevation): the squash for a camera elevation in degrees.
+static func squash_for_elevation(degrees: float) -> float:
+	return sin(deg_to_rad(degrees))
 
 
 static func map_to_screen(cell: Vector2, tile_w: float = TILE_W, tile_h: float = TILE_H) -> Vector2:
@@ -30,11 +46,11 @@ static func screen_to_map(p: Vector2, tile_w: float = TILE_W, tile_h: float = TI
 
 ## Undoes the 2:1 squash: a screen-space vector -> ground-plane vector.
 static func screen_to_ground(v: Vector2) -> Vector2:
-	return Vector2(v.x, v.y / GROUND_SQUASH)
+	return Vector2(v.x, v.y / ground_squash)
 
 
 static func ground_to_screen(v: Vector2) -> Vector2:
-	return Vector2(v.x, v.y * GROUND_SQUASH)
+	return Vector2(v.x, v.y * ground_squash)
 
 
 ## Sprite direction index (0..n-1) for a movement/facing vector in screen space.

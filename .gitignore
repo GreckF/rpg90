@@ -2,3 +2,4 @@ demo/renders/
 *.tmp
 .godot/
 __pycache__/
+examples/mir_style/renders/

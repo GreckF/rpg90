@@ -10,6 +10,7 @@ extends Sprite2D
 ## greyscale/rendered image) or procedurally with [method make_flame_texture].
 
 const SHADER := preload("res://addons/retro_iso/shaders/palette_cycle.gdshader")
+const SHADER_ADD := preload("res://addons/retro_iso/shaders/palette_cycle_add.gdshader")
 
 @export var palette: RetroPalette:
 	set(v): palette = v; _apply()
@@ -23,6 +24,12 @@ const SHADER := preload("res://addons/retro_iso/shaders/palette_cycle.gdshader")
 	set(v): cycle_length = v; _apply()
 ## Palette steps per second (negative runs the other way).
 @export var cycle_speed := 12.0
+## Additive blending (glows, fireballs, sparks) instead of opaque.
+@export var additive := false:
+	set(v):
+		additive = v
+		if _mat:
+			_mat.shader = SHADER_ADD if v else SHADER
 ## Ping-pong through the range instead of wrapping around.
 @export var mirror := false:
 	set(v): mirror = v; _apply()
@@ -33,7 +40,7 @@ var _offset := 0.0
 
 func _ready() -> void:
 	_mat = ShaderMaterial.new()
-	_mat.shader = SHADER
+	_mat.shader = SHADER_ADD if additive else SHADER
 	material = _mat
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_apply()
@@ -63,6 +70,24 @@ func _process(delta: float) -> void:
 
 ## Procedural flame ramp texture: hot core near the base, noisy tongues
 ## above. Cycling the palette range then makes it flicker and rise.
+## Procedural round glow / fireball ramp: hot centre, noisy rim.
+static func make_orb_texture(size := 16, seed := 1) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed
+	noise.frequency = 0.3
+	var c := (size - 1) * 0.5
+	for y in size:
+		for x in size:
+			var d := Vector2(x - c, y - c).length() / (size * 0.5)
+			var heat := 1.0 - d + noise.get_noise_2d(x, y) * 0.25
+			if heat <= 0.05:
+				continue
+			heat = clampf(heat * 1.4, 0.0, 1.0)
+			img.set_pixel(x, y, Color(heat, heat, heat, 1.0))
+	return ImageTexture.create_from_image(img)
+
+
 static func make_flame_texture(w := 24, h := 40, seed := 1) -> ImageTexture:
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()

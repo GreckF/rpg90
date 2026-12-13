@@ -17,6 +17,9 @@ extends CanvasLayer
 ## (Project > Tools > RetroIso: Configure Project), so it runs per game pixel.
 
 const MAX_LIGHTS := 32
+## Every RetroScreen joins this group, so game code can find it with
+## get_tree().get_first_node_in_group(RetroScreen.GROUP).
+const GROUP := &"retro_screen"
 const SHADER := preload("res://addons/retro_iso/shaders/retro_post.gdshader")
 
 @export var palette: RetroPalette:
@@ -45,6 +48,13 @@ const SHADER := preload("res://addons/retro_iso/shaders/retro_post.gdshader")
 ## Brightest allowed light level. 1.0 never over-brightens the art.
 @export_range(0.5, 2.0) var max_light := 1.0
 
+## sin(camera elevation) of your renders: 0.5 for 2:1 isometric, 0.667
+## for a 48x32 oblique grid. Shapes light ellipses and direction picking.
+@export_range(0.2, 1.0, 0.001) var ground_squash := 0.5:
+	set(v):
+		ground_squash = v
+		IsoMath.ground_squash = v
+
 @export_group("Screen")
 @export_range(0.0, 1.0) var vignette := 0.0:
 	set(v): vignette = v; _set_param("vignette", v)
@@ -70,7 +80,9 @@ func _init() -> void:
 
 
 func _enter_tree() -> void:
+	add_to_group(GROUP)
 	RetroLighting.ensure_globals()
+	IsoMath.ground_squash = ground_squash
 
 
 func _exit_tree() -> void:
@@ -133,6 +145,7 @@ func _process(_delta: float) -> void:
 func _update_lights() -> void:
 	var on := 1.0 if lighting_enabled else 0.0
 	RenderingServer.global_shader_parameter_set("retro_ambient", Vector4(ambient.r, ambient.g, ambient.b, on))
+	RenderingServer.global_shader_parameter_set("retro_projection", Vector4(1.0 / ground_squash, 0, 0, 0))
 	if not lighting_enabled:
 		return
 	var vp := get_viewport()
@@ -150,7 +163,7 @@ func _update_lights() -> void:
 		var sr := r * to_screen.get_scale().x
 		# Cull lights whose ground ellipse (plus some height for tall sprites)
 		# is entirely off screen.
-		if sp.x + sr < 0 or sp.x - sr > view.size.x or sp.y + sr < 0 or sp.y - sr * 0.5 > view.size.y:
+		if sp.x + sr < 0 or sp.x - sr > view.size.x or sp.y + sr < 0 or sp.y - sr * ground_squash > view.size.y:
 			continue
 		found.append([sp.distance_squared_to(centre), gp, r, l])
 	found.sort_custom(func(a, b): return a[0] < b[0])

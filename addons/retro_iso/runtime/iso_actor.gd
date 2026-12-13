@@ -45,6 +45,17 @@ enum ShadowMode { DITHER, TRANSLUCENT, NONE }
 	set(v): shadow_opacity = v; _update_shadow()
 ## Animate while editing the scene.
 @export var preview_in_editor := false
+## Screen-door fade (0 = solid, 1 = gone): ghosts, dying monsters,
+## teleports. Gives the actor its own material the first time it is used.
+@export_range(0.0, 1.0) var fade := 0.0:
+	set(v):
+		fade = v
+		if Engine.is_editor_hint():
+			return
+		if v > 0.0 and material == RetroLighting.material(RetroLighting.Mode.FOOT):
+			material = RetroLighting.new_material(RetroLighting.Mode.FOOT)
+		if material is ShaderMaterial:
+			material.set_shader_parameter("fade", v)
 
 var frame: int = 0:
 	set(v):

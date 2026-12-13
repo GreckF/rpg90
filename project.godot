@@ -49,3 +49,7 @@ retro_ambient={
 "type": "vec4",
 "value": Vector4(1, 1, 1, 0)
 }
+retro_projection={
+"type": "vec4",
+"value": Vector4(2, 0, 0, 0)
+}

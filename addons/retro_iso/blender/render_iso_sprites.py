@@ -28,12 +28,15 @@ Config (JSON) - all keys optional except "output" and "layers":
   "armature": "Rig",                   # object that receives the actions
   "layers": [
     {"name": "body",  "collection": "Body"},
+    {"name": "robe",  "collections": ["Body", "Robe"]},   # whole-outfit layer
     {"name": "sword", "objects": ["Sword"], "holdout": ["body"]}
   ],
   "actions": [
     {"name": "idle", "action": "Idle", "start": 1, "end": 24, "frames": 4, "fps": 6, "loop": true}
   ],
-  "shadow": true                       # extra shadow-only pass (layer "_shadow")
+  "shadow": true,                      # extra shadow-only pass (layer "_shadow")
+  "ambient": [0.05, 0.045, 0.04],      # world light; brighter = flatter, "MMO" look
+  "key_energy": 4.0
 }
 
 How layers work (paperdoll): each layer is rendered on its own with every
@@ -74,6 +77,8 @@ DEFAULTS = {
     "shadow": False,
     "filter_width": 1.0,
     "camera_distance": 60.0,
+    "ambient": [0.05, 0.045, 0.04],     # world colour for the default lighting
+    "key_energy": 4.0,
 }
 
 
@@ -87,11 +92,14 @@ def _log(*a):
 
 def _objects_for_layer(layer):
     objs = []
+    names = list(layer.get("collections", []))
     if "collection" in layer:
-        col = bpy.data.collections.get(layer["collection"])
+        names.insert(0, layer["collection"])
+    for cname in names:
+        col = bpy.data.collections.get(cname)
         if col is None:
-            raise ValueError("collection not found: %s" % layer["collection"])
-        objs += [o for o in col.all_objects]
+            raise ValueError("collection not found: %s" % cname)
+        objs += [o for o in col.all_objects if o not in objs]
     for name in layer.get("objects", []):
         o = bpy.data.objects.get(name)
         if o is None:
@@ -176,7 +184,7 @@ def _setup_rig(scene, cfg):
         # (name, direction the light comes FROM in rig space, energy, colour)
         # Rig space: camera looks along +Y, screen-right is +X.
         spec = [
-            ("key", (-1.0, -0.7, 2.2), 4.0, (1.0, 0.86, 0.70)),
+            ("key", (-1.0, -0.7, 2.2), cfg["key_energy"], (1.0, 0.86, 0.70)),
             ("fill", (1.2, -0.4, 0.4), 0.7, (0.55, 0.62, 0.85)),
             ("rim", (0.3, 1.0, 0.6), 2.5, (1.0, 0.75, 0.55)),
         ]
@@ -197,7 +205,7 @@ def _setup_rig(scene, cfg):
         world.use_nodes = True
         bg = world.node_tree.nodes.get("Background")
         if bg:
-            bg.inputs[0].default_value = (0.05, 0.045, 0.04, 1.0)
+            bg.inputs[0].default_value = (*cfg["ambient"][:3], 1.0)
             bg.inputs[1].default_value = 1.0
         scene.world = world
 
@@ -283,6 +291,7 @@ def render(config, base_dir="."):
         "directions": n_dirs,
         "elevation": cfg["elevation"],
         "pixels_per_unit": cfg["pixels_per_unit"],
+        "prop_azimuth": cfg["prop_azimuth"],
         "layers": [l["name"] for l in layers],
         "actions": [],
         "shadow": bool(cfg["shadow"]),
@@ -290,21 +299,18 @@ def render(config, base_dir="."):
     }
 
     def set_pass(active_layer):
-        """active_layer None == shadow pass."""
-        for lname, objs in layer_objs.items():
+        """active_layer None == shadow pass. Priority: hidden < holdout < active,
+        so objects shared by several layers (a body in every outfit) work."""
+        for objs in layer_objs.values():
             for o in objs:
                 if active_layer is None:
-                    o.hide_render = False
-                    o.is_holdout = False
-                    o.visible_camera = False
-                elif lname == active_layer["name"]:
-                    o.hide_render, o.is_holdout, o.visible_camera = False, False, True
-                elif lname in active_layer.get("holdout", []):
-                    o.hide_render, o.is_holdout, o.visible_camera = False, True, True
+                    o.hide_render, o.is_holdout, o.visible_camera = False, False, False
                 else:
                     o.hide_render = True
-        # Objects shared by several layers: active layer wins.
         if active_layer is not None:
+            for h in active_layer.get("holdout", []):
+                for o in layer_objs[h]:
+                    o.hide_render, o.is_holdout, o.visible_camera = False, True, True
             for o in layer_objs[active_layer["name"]]:
                 o.hide_render, o.is_holdout, o.visible_camera = False, False, True
         ground.hide_render = active_layer is not None

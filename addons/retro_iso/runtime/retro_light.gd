@@ -3,7 +3,7 @@
 class_name RetroLight
 extends Node2D
 ## A point light on the ground plane (its position is the spot on the floor
-## it lights). Lights a 2:1 ellipse with linear falloff - the radius is the
+## it lights). Lights an ellipse squashed like the ground (2:1 for iso) with linear falloff - the radius is the
 ## horizontal half-width in pixels - which is then quantised into bands: the
 ## Diablo "light radius". Needs a [RetroScreen] in the scene.
 
@@ -49,5 +49,5 @@ func _draw() -> void:
 	var pts := PackedVector2Array()
 	for i in 49:
 		var a := TAU * i / 48.0
-		pts.append(Vector2(cos(a) * radius, sin(a) * radius * IsoMath.GROUND_SQUASH))
+		pts.append(Vector2(cos(a) * radius, sin(a) * radius * IsoMath.ground_squash))
 	draw_polyline(pts, Color(color, 0.6), 1.0)

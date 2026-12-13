@@ -1,7 +1,8 @@
 # Godot Asset Library downloads the repository archive: keep only the addon
-# (plus README/LICENSE) in it. The demo, docs, tests and tools stay on GitHub.
+# (plus README/LICENSE) in it. The demo, examples, docs, tests and tools stay on GitHub.
 /.github        export-ignore
 /demo           export-ignore
+/examples       export-ignore
 /docs           export-ignore
 /tests          export-ignore
 /tools          export-ignore

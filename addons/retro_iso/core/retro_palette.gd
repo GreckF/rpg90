@@ -332,7 +332,11 @@ func _quantize_fs(img: Image, w: int, h: int, strength: float) -> void:
 ## the classic games got per-act palettes: collect all art, cut the colour
 ## cube. [param reserved] colours (e.g. pure black, a fire ramp) are kept
 ## first and the rest of the budget is filled from the images.
-static func from_images(images: Array, count: int = 256, reserved: PackedColorArray = PackedColorArray()) -> RetroPalette:
+## [param tints]: extra copies of the sampled pixels multiplied by each
+## colour join the median cut. Use the scene's ambient light colour(s) so the
+## palette also covers what lighting produces (e.g. dark blue night tones).
+static func from_images(images: Array, count: int = 256, reserved: PackedColorArray = PackedColorArray(),
+		tints: PackedColorArray = PackedColorArray()) -> RetroPalette:
 	var all := PackedByteArray()
 	for im in images:
 		var img: Image = (im as Image).duplicate()
@@ -349,6 +353,10 @@ static func from_images(images: Array, count: int = 256, reserved: PackedColorAr
 		for i in range(0, n_px, stride):
 			sub.append(all[i * 3]); sub.append(all[i * 3 + 1]); sub.append(all[i * 3 + 2])
 		all = sub
+	var base := all.duplicate()
+	for t in tints:
+		for i in range(0, base.size(), 3):
+			all.append(int(base[i] * t.r)); all.append(int(base[i + 1] * t.g)); all.append(int(base[i + 2] * t.b))
 	var budget := maxi(1, count - reserved.size())
 	var boxes: Array = [all]
 	while boxes.size() < budget:

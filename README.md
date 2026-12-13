@@ -84,6 +84,16 @@ blender -b -P demo/blender/make_demo_assets.py        # 或：python demo/blende
 GODOT=/path/to/godot ./demo/bake_demo.sh
 ```
 
+## 示例：传奇式 2D 网游画面
+
+![边境村](docs/images/mir/night.png)
+
+`examples/mir_style/` 是一个完整的小场景：48×32 矩形格斜俯视、按格行走、纸娃娃换装、怪物 AI 与掉落、火球、昼夜切换、头顶名字和血条。手把手教程见 **[docs/TUTORIAL_MIR.md](docs/TUTORIAL_MIR.md)**。
+
+```bash
+godot --path . res://examples/mir_style/scenes/village.tscn
+```
+
 ## 目录
 
 ```
@@ -97,7 +107,8 @@ addons/retro_iso/          ← 插件本体（发布的就是这个目录）
   palettes/                ashen256.gpl（256 色）· crypt32.gpl（32 色）
   materials/               lit_ground / lit_foot / unlit 预设材质
 demo/                      Demo 场景、Blender 素材脚本、烘焙脚本
-docs/                      工作流文档、发布指南
+examples/mir_style/        传奇式网游示例（见 docs/TUTORIAL_MIR.md）
+docs/                      工作流文档、教程、发布指南
 tests/                     无界面测试（CI 中运行）
 ```
 

@@ -69,6 +69,9 @@ blender knight.blend -b -P addons/retro_iso/blender/render_iso_sprites.py -- kni
 | `directions` | 8 或 16；静态道具和地砖用 1（此时相机方位角为 `prop_azimuth`=45°，世界网格正好呈菱形） |
 | `frames` | 每个动作采样多少帧。经典值：待机 4–8，走路 8，攻击 8–12。**帧少一点更有味道** |
 | `holdout` | 渲染该层时，哪些层留在场景里只负责遮挡 |
+| 层的 `collections` | 一层由多个集合组成（例如“身体 + 长袍”作为一整套外观），代替单个 `collection` |
+| `elevation` / `pixels_per_unit` / `prop_azimuth` | 投影。默认等距：30°、45.25、45°。矩形斜俯视（48×32 格）：asin(2/3)≈41.81°、48、0°，见 [传奇式教程](TUTORIAL_MIR.md#2-投影为什么是-4832-的矩形格) |
+| `ambient` / `key_energy` | 渲染时的环境光颜色和主光强度。明亮的户外场景用较高的环境光 |
 | `shadow` | 额外渲染一个只有阴影的 pass（被投影物体对相机不可见，地面为 shadow catcher） |
 | `samples` / `denoise` / `filter_width` | Cycles 参数。像素很少，24 个采样足够 |
 
@@ -87,8 +90,9 @@ blender knight.blend -b -P addons/retro_iso/blender/render_iso_sprites.py -- kni
      palette-from --manifest renders/knight/manifest.json,renders/tiles/manifest.json \
      --colors 256 --reserve res://addons/retro_iso/palettes/ashen256.gpl:fire --out res://pal.res
    ```
-   中位切分会把颜色预算花在你的美术真正用到的颜色上。`--reserve` 会保留纯黑和另一套调色板里的命名区间（这里是火焰色阶），供调色板循环使用。
-3. **代码里调用** `RetroPalette.from_images(images, 256, reserved)`。
+   中位切分会把颜色预算花在你的美术真正用到的颜色上。`--reserve` 会保留纯黑和另一套调色板里的命名区间（这里是火焰色阶），供调色板循环使用；多个区间用逗号分隔。
+   如果场景有夜晚或很暗的环境光，加上 `--tint "0.2,0.24,0.42"`（多个颜色用分号分隔）：采样像素乘以这些颜色后也参与中位切分，调色板就会包含光照产生的暗色，而不只是素材本身的颜色（见 [传奇式教程第 6 节](TUTORIAL_MIR.md#6-调色板别忘了夜晚)）。
+3. **代码里调用** `RetroPalette.from_images(images, 256, reserved, tints)`。
 
 **命名区间**：在 .gpl 文件里加一行注释 `# range fire 240 16`，`RetroCycleSprite` 就能通过名字 `fire` 找到这个区间。换调色板后火焰依然正常。
 
@@ -104,6 +108,8 @@ CLI（适合构建脚本）：
 CLI="--headless --path . --script res://addons/retro_iso/cli/retro_iso_cli.gd --"
 godot $CLI bake-sprites --manifest renders/knight/manifest.json --palette res://pal.res --out res://knight.res
 godot $CLI bake-tiles   --manifest renders/tiles/manifest.json  --palette res://pal.res --out res://floor.res --dither ordered --dither-strength 0.6
+# 矩形斜俯视网格：整张地表图切成 8x8 块，用 RetroIsoBaker.sheet_coords() 刷地图
+godot $CLI bake-tiles   --manifest renders/terrain/manifest.json --palette res://pal.res --out res://terrain.res --shape square --slice 8x8
 ```
 
 | 选项 | 默认 | 说明 |

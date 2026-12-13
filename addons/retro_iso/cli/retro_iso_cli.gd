@@ -7,10 +7,14 @@ extends SceneTree
 ##   bake-sprites  --manifest M.json --out res://x.res [--palette P] [--dither none|ordered|fs]
 ##                 [--dither-strength 1.0] [--alpha 0.5] [--layers a,b]
 ##   bake-tiles    --manifest M.json --out res://tiles.res [--palette P] [...same options]
+##                 [--shape iso|square] [--slice 8x8]   (slice terrain sheets into tiles)
 ##   palette       --in file.gpl|.hex|.pal|.png --out res://pal.tres [--lut 32]
 ##   palette-from  --manifest a.json[,b.json] --out res://pal.tres [--colors 256]
 ##                 [--reserve palette.gpl:fire]   keep a named range (e.g. a fire
-##                 ramp for palette cycling) from another palette
+##                 ramp for palette cycling) from another palette; comma-separate
+##                 several
+##                 [--tint "r,g,b;r,g,b"]   also sample the renders multiplied by
+##                 these ambient colours so lit/night tones get palette entries
 ##   setup-project [--width 640 --height 360]
 ##
 ## --palette accepts a saved RetroPalette (.tres/.res) or a raw palette file.
@@ -89,6 +93,11 @@ func _bake(tiles: bool, o: Dictionary) -> int:
 		"dither_strength": float(o.get("dither-strength", "1.0")),
 		"quantize": pal != null,
 	}
+	if o.has("shape"):
+		opts["shape"] = o["shape"]
+	if o.has("slice"):
+		var sl: PackedStringArray = o["slice"].split("x")
+		opts["slice"] = Vector2i(int(sl[0]), int(sl[1]))
 	if o.has("layers"):
 		opts["layers"] = Array(o["layers"].split(","))
 	var t := Time.get_ticks_msec()
@@ -124,8 +133,8 @@ func _palette_from(o: Dictionary) -> int:
 	var imgs := RetroIsoBaker.collect_images(ms)
 	var reserved := PackedColorArray([Color.BLACK])
 	var ranges := {}
-	if o.has("reserve"):
-		var spec: String = o["reserve"]
+	# --reserve a.gpl:fire,b.gpl:water  (several specs separated by commas)
+	for spec: String in (o.get("reserve", "") as String).split(",", false):
 		var cut := spec.rfind(":")
 		var src := _load_palette(spec.substr(0, cut))
 		var rname := spec.substr(cut + 1)
@@ -135,7 +144,15 @@ func _palette_from(o: Dictionary) -> int:
 		var r: Vector2i = src.ranges[rname]
 		ranges[rname] = Vector2i(reserved.size(), r.y)
 		reserved.append_array(src.colors.slice(r.x, r.x + r.y))
-	var pal := RetroPalette.from_images(imgs, int(o.get("colors", "256")), reserved)
+	# --tint "0.2,0.24,0.42;0.6,0.62,0.75"  (ambient colours the scene uses)
+	var tints := PackedColorArray()
+	for spec: String in (o.get("tint", "") as String).split(";", false):
+		var c := spec.split_floats(",")
+		if c.size() != 3:
+			printerr("bad --tint '%s' (want r,g,b)" % spec)
+			return 1
+		tints.append(Color(c[0], c[1], c[2]))
+	var pal := RetroPalette.from_images(imgs, int(o.get("colors", "256")), reserved, tints)
 	pal.ranges = ranges
 	pal.bake_lut()
 	print("palette: %d colours from %d images" % [pal.size(), imgs.size()])

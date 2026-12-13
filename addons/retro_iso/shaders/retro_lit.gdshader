@@ -14,11 +14,11 @@ shader_type canvas_item;
 global uniform sampler2D retro_light_data : filter_nearest, repeat_disable; // MAX x 2, RGBA float
 global uniform vec4 retro_light_params; // x: count, y: bands (0 = smooth), z: band dither, w: max light
 global uniform vec4 retro_ambient;      // rgb ambient, a: 1 = lighting enabled
+global uniform vec4 retro_projection;   // x: 1 / ground squash (2 for 2:1 iso)
 
 uniform int light_mode = 1;
 uniform float fade : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float ground_squash = 2.0;
 
 varying vec2 world_pos;
 varying float foot_y;
@@ -51,7 +51,7 @@ void fragment() {
 			vec4 L = texelFetch(retro_light_data, ivec2(i, 0), 0);
 			vec4 C = texelFetch(retro_light_data, ivec2(i, 1), 0);
 			vec2 d = p - L.xy;
-			d.y *= ground_squash;
+			d.y *= retro_projection.x;
 			float t = clamp(1.0 - length(d) / max(L.z, 1.0), 0.0, 1.0);
 			l += C.rgb * L.w * pow(t, C.a);
 		}

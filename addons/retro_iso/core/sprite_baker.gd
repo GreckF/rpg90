@@ -234,10 +234,20 @@ static func _crop_page(img: Image) -> Texture2D:
 # tile sets
 # ---------------------------------------------------------------------------
 
-## Bakes a directions == 1 manifest where every layer is one tile variant
-## (frame 0 of the first action) into an isometric [TileSet] (DIAMOND_DOWN
-## layout). Tiles keep their full frame size; texture_origin aligns the
-## manifest anchor with the tile centre, so tall tiles (walls) work too.
+## Bakes a directions == 1 manifest where every layer is a tile variant
+## (frame 0 of the first action) into a [TileSet].
+##
+## Options (besides the colour ones):
+## - "shape": "iso" (diamond, layout DIAMOND_DOWN) or "square" (rectangular
+##   oblique grid). Default: "iso" if the render used the 45 deg prop azimuth,
+##   else "square".
+## - "slice": Vector2i(cols, rows) - cut every layer into cols x rows tiles.
+##   Render a whole terrain *sheet* (e.g. 8x8 tiles in one image) so tiles
+##   are seamless inside the sheet; paint with [method sheet_coords].
+## - "tile_size": Vector2i, default frame size / slice (iso: 64x32).
+## Each layer occupies slice.y rows of the atlas, in manifest order.
+## Unsliced tiles keep their full frame (tall tiles work); texture_origin
+## aligns the manifest anchor with the tile centre.
 static func bake_tileset(manifest_path: String, palette: RetroPalette, options: Dictionary = {}) -> TileSet:
 	var o := _opts(options)
 	var m := load_manifest(manifest_path)
@@ -249,35 +259,59 @@ static func bake_tileset(manifest_path: String, palette: RetroPalette, options: 
 	var fh: int = m["frame_size"][1]
 	var action: String = m["actions"][0]["name"]
 	var layers: Array = m["layers"]
-	var tile_size: Vector2i = o.get("tile_size", Vector2i(IsoMath.TILE_W, IsoMath.TILE_H))
-	var atlas := Image.create(fw * layers.size(), fh, false, Image.FORMAT_RGBA8)
+	var slice: Vector2i = o.get("slice", Vector2i.ONE)
+	var shape: String = o.get("shape", "iso" if is_equal_approx(float(m.get("prop_azimuth", 45.0)), 45.0) else "square")
+	var cell := Vector2i(fw / slice.x, fh / slice.y)
+	var tile_size: Vector2i = o.get("tile_size", Vector2i(IsoMath.TILE_W, IsoMath.TILE_H) if shape == "iso" and slice == Vector2i.ONE else cell)
+
+	var cols := slice.x if slice != Vector2i.ONE else layers.size()
+	var atlas_size := Vector2i(fw, fh * layers.size()) if slice != Vector2i.ONE else Vector2i(fw * layers.size(), fh)
+	var atlas := Image.create(atlas_size.x, atlas_size.y, false, Image.FORMAT_RGBA8)
 	for i in layers.size():
 		var img := Image.load_from_file(frame_path(m, layers[i], action, 0, 0))
 		if img == null:
 			push_error("RetroIso: missing tile %s" % layers[i])
 			return null
 		process_color_frame(img, palette, o)
-		atlas.blit_rect(img, Rect2i(0, 0, fw, fh), Vector2i(i * fw, 0))
+		var dst := Vector2i(0, i * fh) if slice != Vector2i.ONE else Vector2i(i * fw, 0)
+		atlas.blit_rect(img, Rect2i(0, 0, fw, fh), dst)
 	var tex := PortableCompressedTexture2D.new()
 	tex.keep_compressed_buffer = true
 	tex.create_from_image(atlas, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 
 	var ts := TileSet.new()
-	ts.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
-	ts.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
+	if shape == "iso":
+		ts.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
+		ts.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
+	else:
+		ts.tile_shape = TileSet.TILE_SHAPE_SQUARE
 	ts.tile_size = tile_size
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
-	src.texture_region_size = Vector2i(fw, fh)
+	src.texture_region_size = cell if slice != Vector2i.ONE else Vector2i(fw, fh)
 	ts.add_source(src, 0)
-	var anchor := Vector2(m["anchor"][0], m["anchor"][1])
-	var origin := Vector2i((anchor - Vector2(fw, fh) * 0.5).round())
-	for i in layers.size():
-		src.create_tile(Vector2i(i, 0))
-		var td := src.get_tile_data(Vector2i(i, 0), 0)
-		td.texture_origin = origin
+	var origin := Vector2i.ZERO
+	if slice == Vector2i.ONE:
+		var anchor := Vector2(m["anchor"][0], m["anchor"][1])
+		origin = Vector2i((anchor - Vector2(fw, fh) * 0.5).round())
+	var grid := atlas_size / src.texture_region_size
+	for y in grid.y:
+		for x in grid.x:
+			src.create_tile(Vector2i(x, y))
+			src.get_tile_data(Vector2i(x, y), 0).texture_origin = origin
 	ts.set_meta("retro_iso_tiles", PackedStringArray(layers))
+	ts.set_meta("retro_iso_slice", slice)
 	return ts
+
+
+## Atlas coords for painting map cell [param cell] with sheet [param sheet]
+## of a sliced tile set, so neighbouring cells use neighbouring pieces of the
+## sheet and the ground stays seamless.
+static func sheet_coords(ts: TileSet, sheet: int, cell: Vector2i) -> Vector2i:
+	var slice: Vector2i = ts.get_meta("retro_iso_slice", Vector2i.ONE)
+	if slice == Vector2i.ONE:
+		return Vector2i(sheet, 0)
+	return Vector2i(posmod(cell.x, slice.x), sheet * slice.y + posmod(cell.y, slice.y))
 
 
 # ---------------------------------------------------------------------------
