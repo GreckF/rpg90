@@ -12,7 +12,7 @@ signal stats_changed
 signal message(text: String, color: Color)
 
 ## Whole-outfit layers: exactly one is visible. Weapon layers likewise.
-const OUTFITS: Array[String] = ["armor", "robe", "naked"]
+const OUTFITS: Array[String] = ["armor", "robe", "tunic"]
 const OUTFIT_NAMES: Array[String] = ["青铜战甲", "法师长袍", "布衣"]
 const WEAPONS: Array[String] = ["sword", "staff", ""]
 const WEAPON_NAMES: Array[String] = ["巨剑", "法杖", "空手"]

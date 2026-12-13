@@ -21,6 +21,10 @@ const DEFAULT_OPTIONS := {
 	"page_size": 1024,
 	"padding": 1,
 	"layers": [],               # restrict to these layers (empty = all)
+	# Colour that semi-transparent edge pixels are blended towards before the
+	# alpha cut (null = off). Black gives the thin dark fringe of sprites that
+	# were rendered on black and colour-keyed; use with alpha_threshold ~0.3.
+	"matte": null,
 }
 
 
@@ -72,8 +76,17 @@ static func process_color_frame(img: Image, palette: RetroPalette, o: Dictionary
 	img.convert(Image.FORMAT_RGBA8)
 	var thr: float = o["alpha_threshold"]
 	var data := img.get_data()
+	var matte = o.get("matte")
+	var mr := 0; var mg := 0; var mb := 0
+	if matte is Color:
+		mr = (matte as Color).r8; mg = (matte as Color).g8; mb = (matte as Color).b8
 	for i in range(3, data.size(), 4):
 		if data[i] >= int(thr * 255.0):
+			if matte is Color and data[i] < 255:
+				var a := data[i] / 255.0
+				data[i - 3] = int(data[i - 3] * a + mr * (1.0 - a))
+				data[i - 2] = int(data[i - 2] * a + mg * (1.0 - a))
+				data[i - 1] = int(data[i - 1] * a + mb * (1.0 - a))
 			data[i] = 255
 		else:
 			data[i - 3] = 0; data[i - 2] = 0; data[i - 1] = 0; data[i] = 0

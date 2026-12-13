@@ -45,6 +45,9 @@ static func dir_of(d: Vector2i) -> int:
 
 func _ready() -> void:
 	super()
+	# Soft see-through shadow (the classics), not the dungeon-style dither.
+	shadow_mode = ShadowMode.TRANSLUCENT
+	shadow_opacity = 0.42
 	add_to_group(&"mir_units")
 	frame_changed.connect(_on_frame)
 	animation_finished.connect(_on_animation_finished)

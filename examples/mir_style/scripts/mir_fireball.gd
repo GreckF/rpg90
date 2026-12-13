@@ -5,7 +5,7 @@ extends Node2D
 ## (the node sits on the ground for sorting and lighting; the orb is drawn
 ## at chest height) and explodes on the first unit in its cell.
 
-const HEIGHT := 36.0
+const HEIGHT := 50.0
 const SPEED := 230.0  # ground pixels / second
 
 var caster: MirUnit

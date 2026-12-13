@@ -23,4 +23,4 @@ jobs:
           ./godot --headless --path . --quit-after 300 res://examples/mir_style/scenes/village.tscn 2>&1 | tee smoke.log
           ! grep -E "SCRIPT ERROR|Parse Error" smoke.log
       - name: Blender script syntax
-        run: python3 -m py_compile addons/retro_iso/blender/render_iso_sprites.py demo/blender/make_demo_assets.py examples/mir_style/blender/make_mir_assets.py tools/make_palettes.py
+        run: python3 -m py_compile addons/retro_iso/blender/render_iso_sprites.py demo/blender/make_demo_assets.py examples/mir_style/blender/make_mir_assets.py examples/mir_style/blender/mir_character.py examples/mir_style/blender/contact_sheet.py tools/make_palettes.py

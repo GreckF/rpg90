@@ -5,7 +5,7 @@ extends CanvasLayer
 ## message log. It lives on a CanvasLayer above RetroScreen's layer, so the
 ## text stays crisp and is neither palettised nor darkened at night.
 
-const NAME_OFFSET := Vector2(0, -78)
+const NAME_OFFSET := Vector2(0, -104)
 
 var player: MirPlayer
 var _overhead := {}   # Node -> Control
@@ -50,7 +50,7 @@ func _style(bg: Color, border: Color) -> StyleBoxFlat:
 
 func _bar(color: Color, w: float) -> ProgressBar:
 	var b := ProgressBar.new()
-	b.custom_minimum_size = Vector2(w, 9)
+	b.custom_minimum_size = Vector2(w, 12)
 	b.show_percentage = false
 	b.add_theme_stylebox_override("background", _style(Color(0.05, 0.04, 0.04), Color(0.35, 0.28, 0.16)))
 	var fill := StyleBoxFlat.new()
@@ -76,7 +76,7 @@ func _build_bottom_bar() -> void:
 	panel.anchor_right = 1.0
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_top = -60
+	panel.offset_top = -86
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(panel)
 	var row := HBoxContainer.new()
@@ -86,21 +86,21 @@ func _build_bottom_bar() -> void:
 	var bars := VBoxContainer.new()
 	bars.add_theme_constant_override("separation", 1)
 	row.add_child(bars)
-	_hp_bar = _bar(Color(0.75, 0.1, 0.08), 120)
-	_mp_bar = _bar(Color(0.15, 0.3, 0.85), 120)
-	_exp_bar = _bar(Color(0.85, 0.7, 0.2), 120)
-	_stats = _label(9, Color(0.95, 0.88, 0.7))
+	_hp_bar = _bar(Color(0.75, 0.1, 0.08), 180)
+	_mp_bar = _bar(Color(0.15, 0.3, 0.85), 180)
+	_exp_bar = _bar(Color(0.85, 0.7, 0.2), 180)
+	_stats = _label(13, Color(0.95, 0.88, 0.7))
 	for c in [_hp_bar, _mp_bar, _exp_bar, _stats]:
 		bars.add_child(c)
 
-	_log = _label(9, Color(0.9, 0.9, 0.85))
+	_log = _label(13, Color(0.9, 0.9, 0.85))
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_log.custom_minimum_size = Vector2(0, 40)
+	_log.custom_minimum_size = Vector2(0, 60)
 	_log.clip_text = true
 	row.add_child(_log)
 
-	_hint = _label(8, Color(0.75, 0.68, 0.5))
+	_hint = _label(12, Color(0.75, 0.68, 0.5))
 	_hint.text = "左键 走/攻击  右键 跑\nShift+左键 原地攻击  1 火球\n2 换装  3 换武器  4 头发  N 昼夜"
 	row.add_child(_hint)
 
@@ -153,7 +153,7 @@ func _process(_delta: float) -> void:
 		if c == null:
 			c = _make_item_label(it)
 		(c as Label).text = it.label()
-		c.position = (_to_screen(it.position) + Vector2(-c.size.x * 0.5, -22)).round()
+		c.position = (_to_screen(it.position) + Vector2(-c.size.x * 0.5, -26)).round()
 	for k in _overhead.keys():
 		if not alive.has(k) or not is_instance_valid(k):
 			_overhead[k].queue_free()
@@ -163,17 +163,17 @@ func _process(_delta: float) -> void:
 func _make_overhead(u: MirUnit) -> Control:
 	var root := Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name_l := _label(9, Color(0.75, 0.95, 1.0) if u is MirPlayer else Color(1.0, 0.92, 0.75))
+	var name_l := _label(13, Color(0.75, 0.95, 1.0) if u is MirPlayer else Color(1.0, 0.92, 0.75))
 	name_l.text = u.display_name if u is MirPlayer else "%s Lv.%d" % [u.display_name, u.level]
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.position = Vector2(-50, -14)
-	name_l.size = Vector2(100, 12)
+	name_l.position = Vector2(-80, -20)
+	name_l.size = Vector2(160, 18)
 	root.add_child(name_l)
-	var bar := _bar(Color(0.2, 0.85, 0.2) if u is MirPlayer else Color(0.85, 0.15, 0.1), 30)
+	var bar := _bar(Color(0.2, 0.85, 0.2) if u is MirPlayer else Color(0.85, 0.15, 0.1), 40)
 	bar.name = "Bar"
-	bar.custom_minimum_size = Vector2(30, 3)
-	bar.size = Vector2(30, 3)
-	bar.position = Vector2(-15, 0)
+	bar.custom_minimum_size = Vector2(40, 4)
+	bar.size = Vector2(40, 4)
+	bar.position = Vector2(-20, 0)
 	root.add_child(bar)
 	add_child(root)
 	_overhead[u] = root
@@ -181,19 +181,19 @@ func _make_overhead(u: MirUnit) -> Control:
 
 
 func _make_item_label(it: Node) -> Control:
-	var l := _label(8, Color(1.0, 0.85, 0.3))
+	var l := _label(12, Color(1.0, 0.85, 0.3))
 	add_child(l)
 	_overhead[it] = l
 	return l
 
 
 func _on_damaged(u: MirUnit, amount: int, _source: MirUnit) -> void:
-	var l := _label(11, Color(1.0, 0.3, 0.2) if u is MirPlayer else Color(1.0, 0.95, 0.5))
+	var l := _label(16, Color(1.0, 0.3, 0.2) if u is MirPlayer else Color(1.0, 0.95, 0.5))
 	l.text = "-%d" % amount
 	add_child(l)
-	var start := _to_screen(u.position) + Vector2(randf_range(-10, 4), -60)
+	var start := _to_screen(u.position) + Vector2(randf_range(-12, 6), -84)
 	l.position = start
 	var tw := create_tween().set_parallel()
-	tw.tween_property(l, "position", start + Vector2(0, -22), 0.8)
+	tw.tween_property(l, "position", start + Vector2(0, -30), 0.8)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
 	tw.chain().tween_callback(l.queue_free)

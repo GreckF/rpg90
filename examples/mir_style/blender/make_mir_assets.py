@@ -1,12 +1,14 @@
 """Builds and renders every asset of the RetroIso "border village" example
 (a 2D-MMO look in the spirit of late-90s Korean/Chinese online RPGs).
 
-Everything is original and made of primitives. The point is the *pipeline*:
+Everything is original and generated from code. The point is the *pipeline*:
 - an oblique top-down camera (41.8 deg elevation, grid aligned with the
   screen) so one Blender unit is a 48x32 rectangular map cell;
-- a paperdoll hero: whole-outfit layers (naked / robe / armour) that replace
+- realistically proportioned, skinned characters from the character kit
+  (mir_character.py), rendered larger than the grid (64 px per unit);
+- a paperdoll hero: whole-outfit layers (tunic / robe / armour) that replace
   each other, plus hair and weapon layers drawn on top;
-- a monster sharing the hero's rig and actions;
+- a monster built from the same kit and rig;
 - props and seamless 8x8-cell terrain sheets.
 
     python examples/mir_style/blender/make_mir_assets.py [--only hero,ghoul,props,terrain] [--preview]
@@ -21,18 +23,16 @@ import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "addons", "retro_iso", "blender"))
 sys.path.insert(0, os.path.join(ROOT, "demo", "blender"))
 import render_iso_sprites as ris  # noqa: E402
+sys.path.insert(0, HERE)
+import mir_character as mc  # noqa: E402
 # Primitive/material/rig helpers shared with the main demo.
-from make_demo_assets import (  # noqa: E402
-    collection, link, material, prim, parent_to_bone, build_armature,
-    key_pose, new_action, reset_scene,
-)
+from make_demo_assets import collection, link, material, prim, reset_scene  # noqa: E402
 
 OUT = os.path.join(ROOT, "examples", "mir_style", "renders")
 
@@ -68,221 +68,109 @@ def actions_cfg(names=None):
 
 
 # ---------------------------------------------------------------------------
-# hero
+# characters (built with the character kit, mir_character.py)
 # ---------------------------------------------------------------------------
 
+# Characters are drawn bigger than the map grid, as in the classics: a 1.85 m
+# figure ends up ~90 px tall while a map cell is 48x32. Same elevation as the
+# map, so they stand on it correctly; only the scale differs.
+CHAR = dict(OBLIQUE, pixels_per_unit=64.0, ambient=[0.13, 0.125, 0.12], key_energy=5.5)
+
+
 def build_hero():
-    arm = build_armature()
-    arm.name = "HeroRig"
-
-    skin = material("m_skin", (0.78, 0.55, 0.42), rough=0.6, grit=0.12)
-    pants = material("m_pants", (0.25, 0.2, 0.16), rough=0.9, grit=0.3)
-    boots = material("m_boots", (0.3, 0.17, 0.08), rough=0.7, grit=0.35)
-    robe = material("m_robe", (0.12, 0.22, 0.55), rough=0.85, grit=0.3, scale=30, bump=0.4)
-    trim = material("m_trim", (0.9, 0.7, 0.25), metallic=0.8, rough=0.35, grit=0.2)
-    bronze = material("m_bronze", (0.8, 0.55, 0.22), metallic=0.85, rough=0.4, grit=0.35, scale=25)
-    crimson = material("m_crimson", (0.6, 0.06, 0.05), rough=0.85, grit=0.3, scale=30)
-    steel = material("m_steel", (0.7, 0.72, 0.78), metallic=0.9, rough=0.3, grit=0.25, scale=30)
-    hair = material("m_hair", (0.08, 0.06, 0.05), rough=0.7, grit=0.25, scale=40)
-    wood = material("m_wood", (0.35, 0.22, 0.1), rough=0.8, grit=0.4, scale=8)
-    orb = material("m_orb", (0.2, 0.7, 1.0), rough=0.2, grit=0.1, emission=(0.3, 0.8, 1.0, 6.0))
-
-    def part(kind, name, mat, col, bone, **kw):
-        o = prim(kind, name, mat, **kw)
-        link(o, collection(col))
-        parent_to_bone(o, arm, bone)
-        return o
-
-    # -- Body: what every outfit is drawn over ------------------------------
-    for side, x in (("R", -0.11), ("L", 0.11)):
-        part("cyl", "leg." + side, pants, "Body", "leg." + side, loc=(x, 0, 0.55), scale=(0.08, 0.085, 0.38), vertices=10, smooth=True)
-        part("cube", "boot." + side, boots, "Body", "leg." + side, loc=(x, -0.04, 0.07), scale=(0.085, 0.14, 0.07), bevel=0.02)
-        part("cyl", "arm." + side, skin, "Body", "arm." + side, loc=(x * 2.5, 0, 1.2), scale=(0.055, 0.055, 0.22), vertices=8, smooth=True)
-        part("sphere", "hand." + side, skin, "Body", "arm." + side, loc=(x * 2.6, -0.01, 0.97), scale=(0.055, 0.055, 0.06), segments=8, ring_count=6)
-    part("cube", "torso", skin, "Body", "spine", loc=(0, 0, 1.22), scale=(0.19, 0.12, 0.25), bevel=0.06)
-    part("cube", "shorts", pants, "Body", "hips", loc=(0, 0, 0.95), scale=(0.2, 0.13, 0.1), bevel=0.03)
-    part("sphere", "head", skin, "Body", "head", loc=(0, 0, 1.6), scale=(0.115, 0.115, 0.13), segments=12, ring_count=8, smooth=True)
-    for side, x in (("R", -0.04), ("L", 0.04)):
-        part("sphere", "eye." + side, material("m_eye", (0.02, 0.02, 0.02), grit=0.0), "Body", "head",
-             loc=(x, -0.105, 1.62), scale=(0.015, 0.01, 0.015), segments=6, ring_count=4)
-
-    # -- Robe outfit (mage) --------------------------------------------------
-    part("cube", "robe_top", robe, "Robe", "spine", loc=(0, 0, 1.22), scale=(0.21, 0.14, 0.26), bevel=0.06)
-    part("cone", "robe_skirt", robe, "Robe", "hips", loc=(0, 0, 0.62), scale=(0.3, 0.24, 0.42), vertices=14, radius1=1, radius2=0.62, smooth=True)
-    part("torus", "robe_belt", trim, "Robe", "hips", loc=(0, 0, 1.0), scale=(0.22, 0.16, 0.4), major_radius=1, minor_radius=0.08)
-    part("cube", "robe_stripe", trim, "Robe", "spine", loc=(0, -0.145, 1.2), scale=(0.03, 0.01, 0.25))
-    part("cone", "robe_hood", robe, "Robe", "spine", loc=(0, 0.06, 1.45), scale=(0.24, 0.17, 0.08), vertices=12, radius1=1, radius2=0.6)
-    for side, x in (("R", -0.27), ("L", 0.27)):
-        part("cone", "sleeve." + side, robe, "Robe", "arm." + side, loc=(x * 1.02, 0, 1.15), scale=(0.1, 0.1, 0.26), vertices=10, radius1=1, radius2=0.6, rot=(math.pi, 0, 0))
-
-    # -- Armour outfit (warrior) --------------------------------------------
-    part("cube", "breastplate", bronze, "Armor", "spine", loc=(0, 0, 1.24), scale=(0.23, 0.16, 0.27), bevel=0.07)
-    part("cube", "plate_ridge", trim, "Armor", "spine", loc=(0, -0.16, 1.26), scale=(0.025, 0.02, 0.22))
-    part("cone", "tassets", crimson, "Armor", "hips", loc=(0, 0, 0.86), scale=(0.28, 0.22, 0.2), vertices=12, radius1=1, radius2=0.8, smooth=True)
-    part("cube", "cape", crimson, "Armor", "spine", loc=(0, 0.19, 0.95), scale=(0.24, 0.02, 0.5), rot=(-0.12, 0, 0), bevel=0.01)
-    for side, x in (("R", -0.29), ("L", 0.29)):
-        # Big layered shoulders: the signature silhouette of MMO plate armour.
-        part("sphere", "pauldron." + side, bronze, "Armor", "spine", loc=(x, 0, 1.43), scale=(0.17, 0.17, 0.11), segments=12, ring_count=8, smooth=True)
-        part("cone", "spike." + side, trim, "Armor", "spine", loc=(x * 1.15, 0, 1.55), scale=(0.04, 0.04, 0.09), vertices=6)
-        part("cyl", "greave." + ("R" if x < 0 else "L"), bronze, "Armor", "leg." + ("R" if x < 0 else "L"), loc=(x * 0.38, -0.01, 0.32), scale=(0.09, 0.095, 0.17), vertices=10, smooth=True)
-        part("cyl", "bracer." + side, bronze, "Armor", "arm." + side, loc=(x * 1.02, 0, 1.06), scale=(0.07, 0.07, 0.09), vertices=8, smooth=True)
-
-    # -- Hair -----------------------------------------------------------------
-    part("sphere", "hair_cap", hair, "Hair", "head", loc=(0, 0.015, 1.67), scale=(0.125, 0.125, 0.1), segments=12, ring_count=8, smooth=True)
-    for i, (x, y, rx, ry) in enumerate([(0, 0.06, -0.6, 0), (-0.07, 0.03, -0.3, -0.5), (0.07, 0.03, -0.3, 0.5), (0, -0.05, 0.5, 0), (0, 0.1, -1.1, 0)]):
-        part("cone", "spike%d" % i, hair, "Hair", "head", loc=(x, y, 1.75), scale=(0.06, 0.06, 0.11), rot=(rx, ry, 0), vertices=6)
-
-    # -- Weapons: oversized, as the genre likes them ---------------------------
-    hand = Vector((-0.29, -0.02, 0.97))
-
-    def weapon(kind, name, mat, col, tilt_deg, local, scale, **kw):
-        o = prim(kind, name, mat, scale=scale, **kw)
-        tilt = Matrix.Rotation(math.radians(tilt_deg), 4, "X")
-        o.matrix_world = Matrix.Translation(hand) @ tilt @ Matrix.Translation(local) @ o.matrix_world
-        link(o, collection(col))
-        parent_to_bone(o, arm, "arm.R")
-
-    weapon("cube", "blade", steel, "Sword", 60, (0, 0, 0.72), (0.07, 0.014, 0.6), bevel=0.01)
-    weapon("cube", "fuller", trim, "Sword", 60, (0, 0, 0.6), (0.015, 0.018, 0.4))
-    weapon("cube", "guard", trim, "Sword", 60, (0, 0, 0.1), (0.17, 0.04, 0.035), bevel=0.01)
-    weapon("cyl", "grip", boots, "Sword", 60, (0, 0, -0.02), (0.025, 0.025, 0.1), vertices=8)
-    weapon("sphere", "pommel", trim, "Sword", 60, (0, 0, -0.13), (0.04, 0.04, 0.04), segments=8, ring_count=6)
-
-    weapon("cyl", "staff", wood, "Staff", 12, (0, 0, 0.2), (0.028, 0.028, 0.85), vertices=8)
-    weapon("torus", "staff_ring", trim, "Staff", 12, (0, 0, 1.02), (0.09, 0.09, 0.09), major_radius=1, minor_radius=0.18)
-    weapon("ico", "staff_orb", orb, "Staff", 12, (0, 0, 1.12), (0.08, 0.08, 0.08), subdivisions=2)
-
-    animate(arm)
-    return arm
-
-
-def animate(arm):
-    """Signs: bones pointing down (legs, arms) swing FORWARD with negative X;
-    the spine leans forward with positive X; the root falls BACKWARD with
-    negative X (the root's pivot is at the feet)."""
-    new_action(arm, "Idle")
-    for f, t in ((1, 0.0), (7, 1.0), (13, 0.0), (19, -1.0), (25, 0.0)):
-        key_pose(arm, f, {"spine": (2 * t, 0, 0), "arm.R": (-10 + 3 * t, 0, -8), "arm.L": (3 * t, 0, 8)}, root_z=-0.006 * abs(t))
-
-    new_action(arm, "Walk")
-    for f in range(1, 26, 3):
-        s = math.sin((f - 1) / 24.0 * math.tau)
-        key_pose(arm, f, {"leg.L": (-30 * s, 0, 0), "leg.R": (30 * s, 0, 0), "arm.L": (22 * s, 0, 8),
-                          "arm.R": (-12 - 16 * s, 0, -8), "spine": (4, 0, 5 * s)},
-                 root_z=0.03 * abs(math.cos((f - 1) / 24.0 * math.tau)) - 0.025)
-
-    new_action(arm, "Run")
-    for f in range(1, 18, 2):
-        p = (f - 1) / 16.0 * math.tau
-        s = math.sin(p)
-        key_pose(arm, f, {"leg.L": (-50 * s, 0, 0), "leg.R": (50 * s, 0, 0), "arm.L": (40 * s, 0, 12),
-                          "arm.R": (-25 - 30 * s, 0, -12), "spine": (16, 0, 8 * s), "head": (-10, 0, 0)},
-                 root_z=0.06 * abs(math.cos(p)) - 0.06)
-
-    new_action(arm, "Attack")
-    for f, pose, rz in [
-        (1, {"arm.R": (-10, 0, -8)}, 0.0),
-        (6, {"arm.R": (-170, 0, -20), "spine": (-8, 0, 28), "arm.L": (-25, 0, 15), "leg.R": (10, 0, 0), "leg.L": (-12, 0, 0)}, 0.0),
-        (10, {"arm.R": (-55, 0, 8), "spine": (18, 0, -26), "arm.L": (20, 0, 8), "leg.R": (20, 0, 0), "leg.L": (-20, 0, 0)}, -0.05),
-        (14, {"arm.R": (-30, 0, 12), "spine": (20, 0, -30), "arm.L": (25, 0, 8), "leg.R": (20, 0, 0), "leg.L": (-20, 0, 0)}, -0.06),
-        (20, {"arm.R": (-10, 0, -8)}, 0.0),
-    ]:
-        key_pose(arm, f, pose, root_z=rz)
-
-    new_action(arm, "Cast")
-    for f, pose in [
-        (1, {"arm.R": (-10, 0, -8)}),
-        (7, {"arm.R": (-150, 0, -25), "arm.L": (-150, 0, 25), "spine": (-10, 0, 0), "head": (-10, 0, 0)}),
-        (12, {"arm.R": (-90, 0, -8), "arm.L": (-90, 0, 8), "spine": (12, 0, 0), "leg.L": (-15, 0, 0), "leg.R": (10, 0, 0)}),
-        (15, {"arm.R": (-85, 0, -8), "arm.L": (-85, 0, 8), "spine": (14, 0, 0), "leg.L": (-15, 0, 0), "leg.R": (10, 0, 0)}),
-        (20, {"arm.R": (-10, 0, -8)}),
-    ]:
-        key_pose(arm, f, pose)
-
-    new_action(arm, "Hurt")
-    for f, pose in [
-        (1, {"arm.R": (-10, 0, -8)}),
-        (4, {"spine": (-18, 0, 6), "head": (-15, 0, 0), "arm.R": (10, 0, -30), "arm.L": (10, 0, 30)}),
-        (10, {"arm.R": (-10, 0, -8)}),
-    ]:
-        key_pose(arm, f, pose)
-
-    new_action(arm, "Die")
-    for f, pose, rz in [
-        (1, {"arm.R": (-10, 0, -8)}, 0.0),
-        (6, {"spine": (25, 0, 0), "head": (20, 0, 0), "arm.R": (-30, 0, -10), "arm.L": (-30, 0, 10), "root": (-8, 0, 0)}, -0.05),
-        (13, {"spine": (5, 0, 0), "arm.R": (20, 0, -50), "arm.L": (20, 0, 50), "root": (-55, 0, 0), "leg.L": (-20, 0, 0)}, 0.02),
-        # arm.R swings back past the head so the weapon ends up flat on the ground.
-        (19, {"arm.R": (60, 0, -40), "arm.L": (0, 0, 70), "root": (-90, 0, 0), "head": (-15, 0, 0), "leg.L": (-15, 0, 0)}, 0.12),
-        (24, {"arm.R": (70, 0, -45), "arm.L": (0, 0, 70), "root": (-90, 0, 0), "head": (-20, 0, 20), "leg.L": (-12, 0, 0)}, 0.12),
-    ]:
-        key_pose(arm, f, pose, root_z=rz)
+    rig = mc.build_rig("HeroRig")
+    M = mc.mats()
+    body = collection("Body")
+    mc.body(rig, M, body, build=1.12)
+    mc.head(rig, M, body)
+    mc.trousers(rig, M, body)
+    mc.boots(rig, M, body)
+    mc.outfit_tunic(rig, M, collection("Tunic"))
+    mc.outfit_robe(rig, M, collection("Robe"))
+    mc.outfit_armor(rig, M, collection("Armor"))
+    mc.hair_topknot(rig, M, collection("Hair"))
+    mc.greatsword(rig, M, collection("Sword"))
+    mc.staff(rig, M, collection("Staff"))
+    mc.animate(rig, "hero")
+    return rig
 
 
 def render_hero(preview=False):
     reset_scene()
     build_hero()
-    cfg = dict(OBLIQUE)
+    cfg = dict(CHAR)
     cfg.update({
         "output": os.path.join(OUT, "preview" if preview else "hero"),
-        "frame_size": [160, 160],
-        "anchor": [0.5, 0.72],
+        "frame_size": [240, 240],
+        "anchor": [0.5, 0.7],
         "directions": 2 if preview else 8,
-        "samples": 8 if preview else 20,
+        "samples": 10 if preview else 24,
         "armature": "HeroRig",
         "shadow": True,
         "layers": [
-            # Whole-outfit layers: exactly one is shown at a time.
-            {"name": "naked", "collections": ["Body"]},
+            # Whole-outfit layers: exactly one is shown at a time. Each
+            # contains the body, so outfits never show seams or gaps.
+            {"name": "tunic", "collections": ["Body", "Tunic"]},
             {"name": "robe", "collections": ["Body", "Robe"]},
             {"name": "armor", "collections": ["Body", "Armor"]},
-            # Drawn on top of whichever outfit; the bare body punches out
-            # whatever is behind the character.
-            {"name": "hair", "collection": "Hair", "holdout": ["naked"]},
-            {"name": "sword", "collection": "Sword", "holdout": ["naked"]},
-            {"name": "staff", "collection": "Staff", "holdout": ["naked"]},
+            # Drawn on top of whichever outfit; the plain body (+tunic)
+            # punches out whatever is behind the character.
+            {"name": "hair", "collection": "Hair", "holdout": ["tunic"]},
+            {"name": "sword", "collection": "Sword", "holdout": ["tunic"]},
+            {"name": "staff", "collection": "Staff", "holdout": ["tunic"]},
         ],
-        "actions": actions_cfg(["walk", "die", "cast"] if preview else None),
+        "actions": actions_cfg(["idle", "walk", "attack"] if preview else None),
     })
     ris.render(cfg, OUT)
 
 
-# ---------------------------------------------------------------------------
-# monster (same rig and actions, different meshes)
-# ---------------------------------------------------------------------------
+def build_ghoul():
+    """Same human kit, different build: gaunt grey-green flesh, rags, bone
+    claws, glowing eyes, hunched animation style."""
+    rig = mc.build_rig("GhoulRig")
+    M = mc.mats()
+    M["flesh"] = material("g_flesh", (0.36, 0.42, 0.3), rough=0.75, grit=0.45, scale=40, bump=0.6)
+    M["rag"] = material("g_rag", (0.24, 0.19, 0.13), rough=0.95, grit=0.55, scale=60, bump=0.5)
+    M["bone"] = material("g_bone", (0.8, 0.76, 0.62), rough=0.6, grit=0.3)
+    M["eye"] = material("g_eye", (1.0, 0.15, 0.05), grit=0.0, emission=(1.0, 0.2, 0.05, 10.0))
+    col = collection("Ghoul")
+    mc.body(rig, M, col, build=0.85, skin="flesh")
+    mc.head(rig, M, col, skin="flesh", jaw=1.15)
+    # Rags: a torn kilt whose hem radius jitters ring to ring
+    import random
+    rnd = random.Random(7)
+    rag = mc.loft("rag_kilt", [
+        mc.ring((0, 0.01, 0.6), 0.2, 0.15),
+        mc.ring((0, 0.0, 0.8), 0.18, 0.13),
+        mc.ring((0, 0.0, 1.0), 0.165, 0.11, 2.2),
+        mc.ring((0, 0.0, 1.06), 0.155, 0.104, 2.2),
+    ], [M["rag"]], seg=18, col=col, cap_start=False, cap_end=False)
+    for v in rag.data.vertices:  # tatter the hem
+        if v.co.z < 0.62:
+            v.co.z += rnd.uniform(0.0, 0.12)
+    mc.bind(rag, rig, ["hips", "thigh.L", "thigh.R"], bias={"hips": 1.5})
+    strap = mc.loft("rag_strap", [mc.ring((0.1 * t - 0.05, -0.02 * (1 - abs(t)), 1.0 + 0.48 * (t + 1) / 2), 0.04, 0.115) for t in (-1, -0.5, 0, 0.5, 1)],
+                    [M["rag"]], seg=10, col=col, cap_start=False, cap_end=False, front=(0, 0, 1))
+    mc.bind(strap, rig, ["hips", "spine", "chest"])
+    for side, s in (("L", 1), ("R", -1)):
+        for k in range(3):
+            claw = prim("cone", "claw%s%d" % (side, k), M["bone"], loc=(0.275 * s + (k - 1) * 0.012, -0.03, 0.79),
+                        scale=(0.007, 0.007, 0.05), rot=(math.pi, 0, 0), vertices=5)
+            link(claw, col)
+            mc.rigid(claw, rig, "hand." + side)
+    for s in (1, -1):
+        mc.rigid(mc.blob("glow_eye", M["eye"], (0.034 * s, -0.09, 1.733), (0.014, 0.007, 0.009), col, seg=8), rig, "head")
+    mc.animate(rig, "ghoul")
+    return rig
+
 
 def render_ghoul():
     reset_scene()
-    arm = build_armature()
-    arm.name = "GhoulRig"
-    flesh = material("g_flesh", (0.38, 0.45, 0.3), rough=0.8, grit=0.45, scale=20, bump=0.5)
-    rag = material("g_rag", (0.28, 0.2, 0.12), rough=0.95, grit=0.5, scale=25)
-    bone = material("g_bone", (0.85, 0.8, 0.65), rough=0.6, grit=0.3)
-    eyes = material("g_eyes", (1.0, 0.1, 0.05), grit=0.0, emission=(1.0, 0.15, 0.05, 8.0))
-
-    def part(kind, name, mat, bone_name, **kw):
-        o = prim(kind, name, mat, **kw)
-        link(o, collection("Ghoul"))
-        parent_to_bone(o, arm, bone_name)
-
-    for side, x in (("R", -0.12), ("L", 0.12)):
-        part("cyl", "gleg." + side, flesh, "leg." + side, loc=(x, 0, 0.5), scale=(0.07, 0.07, 0.42), vertices=8, smooth=True)
-        part("cube", "gfoot." + side, flesh, "leg." + side, loc=(x, -0.06, 0.05), scale=(0.08, 0.15, 0.05), bevel=0.02)
-        part("cyl", "garm." + side, flesh, "arm." + side, loc=(x * 2.5, -0.03, 1.08), scale=(0.06, 0.06, 0.34), vertices=8, smooth=True)
-        for k in range(3):
-            part("cone", "claw%s%d" % (side, k), bone, "arm." + side, loc=(x * 2.5 + (k - 1) * 0.03, -0.05, 0.7),
-                 scale=(0.015, 0.015, 0.07), rot=(math.pi, 0, 0), vertices=5)
-    part("cube", "gtorso", flesh, "spine", loc=(0, 0.04, 1.2), scale=(0.22, 0.15, 0.24), rot=(0.35, 0, 0), bevel=0.08)
-    part("cube", "grag", rag, "hips", loc=(0, 0, 0.9), scale=(0.21, 0.15, 0.13), bevel=0.03)
-    part("sphere", "ghead", flesh, "head", loc=(0, -0.1, 1.5), scale=(0.15, 0.16, 0.14), segments=12, ring_count=8, smooth=True)
-    part("cube", "gjaw", bone, "head", loc=(0, -0.22, 1.42), scale=(0.08, 0.04, 0.03))
-    for side, x in (("R", -0.06), ("L", 0.06)):
-        part("sphere", "geye." + side, eyes, "head", loc=(x, -0.24, 1.53), scale=(0.025, 0.015, 0.02), segments=6, ring_count=4)
-    animate(arm)
-    cfg = dict(OBLIQUE)
+    build_ghoul()
+    cfg = dict(CHAR)
     cfg.update({
         "output": os.path.join(OUT, "ghoul"),
-        "frame_size": [128, 128], "anchor": [0.5, 0.74], "directions": 8, "samples": 20,
+        "frame_size": [200, 200], "anchor": [0.5, 0.72], "directions": 8, "samples": 24,
         "armature": "GhoulRig", "shadow": True,
         "layers": [{"name": "ghoul", "collection": "Ghoul"}],
         "actions": actions_cfg(["idle", "walk", "attack", "hurt", "die"]),

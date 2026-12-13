@@ -101,7 +101,14 @@ var _player_start := Vector2i.ZERO
 var _spawns: Array[Vector2i] = []
 
 
+## Render resolution of this example. Characters are ~90 px tall and map
+## cells 48x32, the density of the 800x600 classics; the project default
+## (640x360) would make everything twice as close.
+const RESOLUTION := Vector2i(960, 540)
+
+
 func _ready() -> void:
+	_setup_window()
 	RenderingServer.set_default_clear_color(Color(0.05, 0.07, 0.04))
 	world = MirWorld.new(ground, Vector2i(GROUND[0].length(), GROUND.size()))
 	_paint_ground()
@@ -112,6 +119,19 @@ func _ready() -> void:
 	hud.add_message("欢迎来到边境村。", Color(1.0, 0.9, 0.6))
 	hud.add_message("村外的腐尸越来越多了……", Color(0.9, 0.75, 0.6))
 	_handle_cmdline()
+
+
+func _setup_window() -> void:
+	var win := get_window()
+	win.content_scale_size = RESOLUTION
+	if DisplayServer.get_name() == "headless" or OS.has_feature("editor_hint"):
+		return
+	# Largest integer multiple that fits on screen (integer scaling, crisp pixels).
+	var usable := DisplayServer.screen_get_usable_rect(win.current_screen).size
+	var k := maxi(1, mini(usable.x / RESOLUTION.x, (usable.y - 40) / RESOLUTION.y))
+	if win.mode == Window.MODE_WINDOWED:
+		win.size = RESOLUTION * k
+		win.move_to_center()
 
 
 func _paint_ground() -> void:

@@ -63,9 +63,9 @@ func unit_under(p: Vector2, except: Object = null) -> Object:
 	for u in units.values():
 		if u == except or u.dead:
 			continue
-		var r := Rect2(u.position + Vector2(-18, -68), Vector2(36, 72))
+		var r := Rect2(u.position + Vector2(-22, -96), Vector2(44, 100))
 		if r.has_point(p):
-			var d: float = p.distance_squared_to(u.position + Vector2(0, -30))
+			var d: float = p.distance_squared_to(u.position + Vector2(0, -45))
 			if d < best_d:
 				best_d = d
 				best = u

@@ -134,6 +134,13 @@ func test_baker() -> void:
 	check(out["offset"] == Vector2(5, 2) - Vector2(8, 12), "offset relative to anchor")
 	check(not s.get_frame("body", &"idle", 1, 1, out), "alpha below threshold -> empty frame")
 	check(s.get_frame(IsoSpriteSet.SHADOW_LAYER, &"idle", 0, 1, out), "shadow kept at low alpha")
+	# Matte: a half-transparent edge pixel is kept and darkened towards black.
+	var edge := Image.create(2, 1, false, Image.FORMAT_RGBA8)
+	edge.set_pixel(0, 0, Color(1, 1, 1, 1))
+	edge.set_pixel(1, 0, Color(1, 1, 1, 0.4))
+	var mo := RetroIsoBaker._opts({"alpha_threshold": 0.3, "matte": Color.BLACK, "quantize": false})
+	var me := RetroIsoBaker.process_color_frame(edge, null, mo)
+	check(me.get_pixel(0, 0).r > 0.99 and me.get_pixel(1, 0).a == 1.0 and me.get_pixel(1, 0).r < 0.45, "matte darkens soft edges")
 	check(ResourceSaver.save(s, "user://_bake_test.res") == OK, "saves")
 	var re: IsoSpriteSet = ResourceLoader.load("user://_bake_test.res", "", ResourceLoader.CACHE_MODE_IGNORE)
 	check(re.pages[0].get_image() != null and re.pages[0].get_width() > 0, "atlas survives save/load")

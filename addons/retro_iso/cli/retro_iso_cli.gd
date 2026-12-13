@@ -6,6 +6,8 @@ extends SceneTree
 ## Commands:
 ##   bake-sprites  --manifest M.json --out res://x.res [--palette P] [--dither none|ordered|fs]
 ##                 [--dither-strength 1.0] [--alpha 0.5] [--layers a,b]
+##                 [--matte 000000]   blend soft edges towards this colour before
+##                 the alpha cut: dark fringe like colour-keyed classics
 ##   bake-tiles    --manifest M.json --out res://tiles.res [--palette P] [...same options]
 ##                 [--shape iso|square] [--slice 8x8]   (slice terrain sheets into tiles)
 ##   palette       --in file.gpl|.hex|.pal|.png --out res://pal.tres [--lut 32]
@@ -93,6 +95,8 @@ func _bake(tiles: bool, o: Dictionary) -> int:
 		"dither_strength": float(o.get("dither-strength", "1.0")),
 		"quantize": pal != null,
 	}
+	if o.has("matte"):
+		opts["matte"] = Color.html(o["matte"])
 	if o.has("shape"):
 		opts["shape"] = o["shape"]
 	if o.has("slice"):
