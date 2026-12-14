@@ -19,6 +19,11 @@ global uniform vec4 retro_projection;   // x: 1 / ground squash (2 for 2:1 iso)
 uniform int light_mode = 1;
 uniform float fade : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
+// FOOT mode samples the light at the pixel's x and the node's origin y.
+// A wide object (an IsoSlicedProp building) instead sets one world point
+// here: the whole object is lit alike, with no vertical light bands.
+uniform bool use_foot_point = false;
+uniform vec2 foot_point_world = vec2(0.0);
 
 varying vec2 world_pos;
 varying float foot_y;
@@ -43,7 +48,7 @@ void fragment() {
 		discard;
 	}
 	if (light_mode != 2 && retro_ambient.a > 0.5) {
-		vec2 p = light_mode == 0 ? world_pos : vec2(world_pos.x, foot_y);
+		vec2 p = light_mode == 0 ? world_pos : (use_foot_point ? foot_point_world : vec2(world_pos.x, foot_y));
 		vec3 l = retro_ambient.rgb;
 		int count = int(retro_light_params.x);
 		for (int i = 0; i < 32; i++) {

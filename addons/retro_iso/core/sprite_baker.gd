@@ -190,6 +190,26 @@ static func bake_sprite_set(manifest_path: String, palette: RetroPalette, option
 		"pixels_per_unit": m.get("pixels_per_unit", 45.2548),
 		"unique_frames": uniq_imgs.size(),
 	}
+	# Ground outlines of static props (screen px around the anchor), for
+	# IsoSlicedProp.
+	if m.has("footprints"):
+		var fp := {}
+		for l: String in m["footprints"]:
+			var poly := PackedVector2Array()
+			for p in m["footprints"][l]:
+				poly.append(Vector2(p[0], p[1]))
+			fp[l] = poly
+		sset.meta["footprints"] = fp
+	# Named attachment points (lanterns, chimneys...), layer -> name ->
+	# Vector3(x, y of the ground point below, height), screen pixels.
+	if m.has("markers"):
+		var mk := {}
+		for l: String in m["markers"]:
+			mk[l] = {}
+			for k: String in m["markers"][l]:
+				var p: Array = m["markers"][l][k]
+				mk[l][k] = Vector3(p[0], p[1], p[2] if p.size() > 2 else 0.0)
+		sset.meta["markers"] = mk
 	return sset
 
 

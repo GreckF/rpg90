@@ -20,6 +20,7 @@ func _init() -> void:
 	test_median_cut()
 	test_baker()
 	test_sliced_tiles()
+	test_sliced_prop()
 	test_ground_squash()
 	test_actor()
 	print("%d checks, %d failures" % [checks, failures])
@@ -113,6 +114,8 @@ func test_baker() -> void:
 		"format": "retro_iso_manifest", "version": 1, "frame_size": [16, 16], "anchor": [8, 12],
 		"directions": 2, "layers": ["body"], "shadow": true,
 		"actions": [{"name": "idle", "frames": 2, "fps": 4, "loop": true}],
+		"footprints": {"body": [[-4, 0], [0, 2], [4, 0], [0, -2]]},
+		"markers": {"body": {"lamp": [1, 2, 3]}},
 	}
 	for layer in ["body", "_shadow"]:
 		for d in 2:
@@ -128,6 +131,9 @@ func test_baker() -> void:
 	var pal := RetroPalette.load_from_file("res://addons/retro_iso/palettes/ashen256.gpl")
 	var s := RetroIsoBaker.bake_sprite_set(dir.path_join("manifest.json"), pal)
 	check(s != null, "bake succeeds")
+	_baked = s
+	check(s.meta.get("footprints", {}).get("body", PackedVector2Array()).size() == 4, "footprint copied to meta")
+	check(s.meta.get("markers", {}).get("body", {}).get("lamp") == Vector3(1, 2, 3), "marker copied to meta")
 	var out := {}
 	check(s.get_frame("body", &"idle", 1, 0, out), "frame exists")
 	check(out["region"].size == Vector2(6, 10), "frame trimmed to opaque bounds")
@@ -144,6 +150,34 @@ func test_baker() -> void:
 	check(ResourceSaver.save(s, "user://_bake_test.res") == OK, "saves")
 	var re: IsoSpriteSet = ResourceLoader.load("user://_bake_test.res", "", ResourceLoader.CACHE_MODE_IGNORE)
 	check(re.pages[0].get_image() != null and re.pages[0].get_width() > 0, "atlas survives save/load")
+
+
+var _baked: IsoSpriteSet
+
+
+func test_sliced_prop() -> void:
+	var diamond := PackedVector2Array([Vector2(-4, 0), Vector2(0, 2), Vector2(4, 0), Vector2(0, -2)])
+	check(is_equal_approx(IsoSlicedProp.front_y(diamond, -4, -2), 1.0), "front_y follows the near edge")
+	check(is_equal_approx(IsoSlicedProp.front_y(diamond, -1, 1), 2.0), "front_y takes the column's front corner")
+	check(is_equal_approx(IsoSlicedProp.front_y(diamond, 6, 8), 0.0), "front_y outside = nearest edge")
+	var big := PackedVector2Array([Vector2(-60, 0), Vector2(0, 40), Vector2(60, 0), Vector2(0, -40)])
+	var b := IsoSlicedProp.new()
+	b.footprint = big
+	var cells := b.get_footprint_cells()
+	check(cells.size() == 5 and Vector2i(1, 0) in cells and Vector2i(0, 1) in cells and not Vector2i(1, 1) in cells, "footprint cells %s" % [cells])
+	if _baked:
+		b.footprint = diamond
+		b.strip_width = 4.0
+		b.strip_phase = 0.0
+		b.sprite_set = _baked
+		b.layer = "body"
+		b.action = &"idle"
+		b._rebuild()
+		check(b._strips.size() == 2, "frame cut into strips at the strip grid (%d)" % b._strips.size())
+		if b._strips.size() == 2:
+			check(b._strips[0].position.y == 2.0 and b._strips[1].position.y == 2.0, "strips sit at the front edge")
+			check(b._strips[0].src.size.x + b._strips[1].src.size.x == 6.0, "strips cover the frame")
+		b.free()
 
 
 func test_sliced_tiles() -> void:

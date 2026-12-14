@@ -36,8 +36,19 @@ Config (JSON) - all keys optional except "output" and "layers":
   ],
   "shadow": true,                      # extra shadow-only pass (layer "_shadow")
   "ambient": [0.05, 0.045, 0.04],      # world light; brighter = flatter, "MMO" look
-  "key_energy": 4.0
+  "key_energy": 4.0,
+  "transparent_bounces": 8             # more for foliage built from alpha cards
 }
+
+Static props (directions 1) may give a layer a "footprint": [[x, y], ...], the
+ground outline in Blender units around the origin. It is written to the
+manifest in screen pixels relative to the anchor; IsoSlicedProp uses it to
+y-sort big buildings strip by strip and to block the cells they stand on.
+A layer may also give "markers": {"name": [x, y, z], ...}, points such as
+lanterns or chimneys, written as [x, y, h]: screen pixels around the anchor
+of the point on the ground below it, and its height in screen pixels (meta
+"markers" of the baked set holds Vector3s), so the game can attach lights at
+the ground point and effects at (x, y - h).
 
 How layers work (paperdoll): each layer is rendered on its own with every
 other layer hidden, except the layers listed in its "holdout", which stay in
@@ -79,6 +90,7 @@ DEFAULTS = {
     "camera_distance": 60.0,
     "ambient": [0.05, 0.045, 0.04],     # world colour for the default lighting
     "key_energy": 4.0,
+    "transparent_bounces": 8,           # raise for foliage made of alpha cards
 }
 
 
@@ -238,6 +250,7 @@ def _configure_render(scene, cfg):
     scene.cycles.filter_width = float(cfg["filter_width"])
     scene.cycles.device = "CPU"
     scene.cycles.max_bounces = 4
+    scene.cycles.transparent_max_bounces = int(cfg["transparent_bounces"])
     # "Standard" keeps colours punchy and predictable for palette mapping.
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
@@ -297,6 +310,27 @@ def render(config, base_dir="."):
         "shadow": bool(cfg["shadow"]),
         "files": {},
     }
+    # Ground outlines of static props, in screen pixels around the anchor.
+    az = math.radians(cfg["prop_azimuth"]) if n_dirs == 1 else 0.0
+    ppu = cfg["pixels_per_unit"]
+    sin_e, cos_e = math.sin(math.radians(cfg["elevation"])), math.cos(math.radians(cfg["elevation"]))
+
+    def to_screen(x, y, z=None):
+        rx = x * math.cos(-az) - y * math.sin(-az)
+        ry = x * math.sin(-az) + y * math.cos(-az)
+        p = [round(rx * ppu, 2), round(-ry * ppu * sin_e, 2)]
+        return p if z is None else p + [round(z * ppu * cos_e, 2)]
+
+    fps_out, markers_out = {}, {}
+    for l in layers:
+        if "footprint" in l:
+            fps_out[l["name"]] = [to_screen(x, y) for x, y in l["footprint"]]
+        if "markers" in l:
+            markers_out[l["name"]] = {k: to_screen(*p) for k, p in l["markers"].items()}
+    if fps_out:
+        manifest["footprints"] = fps_out
+    if markers_out:
+        manifest["markers"] = markers_out
 
     def set_pass(active_layer):
         """active_layer None == shadow pass. Priority: hidden < holdout < active,

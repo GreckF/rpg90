@@ -72,6 +72,8 @@ blender knight.blend -b -P addons/retro_iso/blender/render_iso_sprites.py -- kni
 | 层的 `collections` | 一层由多个集合组成（例如“身体 + 长袍”作为一整套外观），代替单个 `collection` |
 | `elevation` / `pixels_per_unit` / `prop_azimuth` | 投影。默认等距：30°、45.25、45°。矩形斜俯视（48×32 格）：asin(2/3)≈41.81°、48、0°，见 [传奇式教程](TUTORIAL_MIR.md#2-投影为什么是-4832-的矩形格) |
 | `ambient` / `key_energy` | 渲染时的环境光颜色和主光强度。明亮的户外场景用较高的环境光 |
+| `transparent_bounces` | 透明表面的最大穿透次数（默认 8）。用几百张透明叶片卡做的树要调高（示例用 48），否则树冠深处会发黑 |
+| `footprint` / `markers`（图层里） | 静态道具的地面轮廓与挂点，见下文“斜放的建筑” |
 
 烘焙角色时可加 `--matte 000000 --alpha 0.3`：半透明边缘先与黑色混合再保留，得到经典的暗色描边。
 | `shadow` | 额外渲染一个只有阴影的 pass（被投影物体对相机不可见，地面为 shadow catcher） |
@@ -146,6 +148,9 @@ Main (Node2D)
 - **光照模式**：地板使用 `GROUND`（逐像素）；`IsoActor` 和 `IsoProp` 运行时会自动使用 `FOOT`（按脚下位置整体受光，和当年按地砖格子整体打光一致）；阴影和火焰不受光照影响。你自己的 Sprite2D 可以用 `materials/lit_foot.tres`。
 - **光照分级**：`light_bands` 设为 8–16 能得到一圈圈的明暗层次；`band_dither` 会在分级边界加少量抖动，0 则是硬边。
 - **最大亮度**：`max_light = 1.0` 保证光照不会把美术提亮到溢出。暗黑式的地牢，`ambient` 建议设为 0.05–0.15。
+- **斜放的建筑**：渲染配置里给静态道具的图层加 `"footprint": [[x, y], ...]`（地面轮廓，Blender 单位），可选 `"markers": {"灯笼": [x, y, z]}`。
+  它们被投影成屏幕像素存进 `sprite_set.meta`。用 `IsoSlicedProp` 显示：整张图切成一格宽的竖条，每条在本列轮廓的前沿做 Y 排序；
+  `get_footprint_cells()` 给出要挡住的格子。阴影（`"shadow": true` 渲染出的 `_shadow` 层）作为放在图片上沿的子节点绘制，总在站在影子里的角色下面。
 - **遮挡透明**：把玩家加入组 `retro_occlusion_targets`。`IsoProp` 发现目标在自己身后，并且被自己的轮廓覆盖时，会渐变为棋盘格透明。
 - **像素完美**：保持项目使用 viewport 拉伸和整数缩放。`RetroScreen` 的 LUT 每个游戏像素只采样一次，速度很快。
 

@@ -13,11 +13,11 @@ A=res://examples/mir_style/assets
 #    renders darkened by the night ambient (and a half-lit step) to the sample,
 #    so the palette also has the blue-grey tones night lighting produces.
 #    --weight: ~2600 character frames would otherwise outvote the 3 terrain
-#    sheets, yet the ground fills most of the screen.
+#    sheets and the few building/tree images, yet those fill most of the screen.
 MANIFESTS=$(ls $R/*/manifest.json | paste -sd, -)
 "$GODOT" "${CLI[@]}" palette-from --manifest "$MANIFESTS" --colors 256 \
   --reserve res://addons/retro_iso/palettes/ashen256.gpl:fire \
-  --tint "0.2,0.24,0.42;0.55,0.55,0.7" --weight terrain:12,props:4 --out $A/mir_auto.res
+  --tint "0.2,0.24,0.42;0.55,0.55,0.7" --weight terrain:12,house:3,shop:3,tree:3,pine:3 --out $A/mir_auto.res
 PAL=$A/mir_auto.res
 
 # 2. Characters: every layer (outfits, hair, weapons, shadow) in one set each.
@@ -27,8 +27,12 @@ CHAR=(--palette $PAL --matte 000000 --alpha 0.3)
 "$GODOT" "${CLI[@]}" bake-sprites --manifest $R/hero/manifest.json  "${CHAR[@]}" --out $A/hero.res
 "$GODOT" "${CLI[@]}" bake-sprites --manifest $R/ghoul/manifest.json "${CHAR[@]}" --out $A/ghoul.res
 
-# 3. Props.
-for p in tree house well lamp rocks gold fence; do
+# 3. Scenery (buildings, trees) with the characters' dark matte edge, so
+#    everything rendered in 3D shares one outline. Then the small props.
+for p in house_se house_sw shop_se shop_sw tree_a tree_b pine; do
+  "$GODOT" "${CLI[@]}" bake-sprites --manifest $R/$p/manifest.json "${CHAR[@]}" --out $A/$p.res
+done
+for p in well lamp rocks gold fence; do
   "$GODOT" "${CLI[@]}" bake-sprites --manifest $R/$p/manifest.json --palette $PAL --out $A/$p.res
 done
 

@@ -35,7 +35,8 @@ flowchart LR
 - `RetroScreen`：全屏后处理，通过 3D LUT 把每个像素压回调色板（每像素只需一次纹理采样），带可选有序抖动、受击闪屏、暗角、扫描线。UI 放在更高的 CanvasLayer 上即可不受影响。
 - **地面投影光照**：灯光是地面上 2:1 的椭圆，线性衰减并分级（暗黑式“光照半径”）。地板逐像素受光；角色和道具按**脚下位置**整体受光，所以柱子不会出现“顶部变黑”的问题。
 - `IsoActor`：多方向、多动作的纸娃娃角色，支持装备显隐、抖动阴影、动画信号。
-- `IsoProp`：静态道具，玩家走到身后时自动变成网格状的“纱窗式”半透明（抖动透明，保持 1-bit 风格）。
+- `IsoProp`：静态道具，玩家走到身后时自动变成网格状的“纱窗式”半透明（抖动透明，保持 1-bit 风格）；可带地面阴影。
+- `IsoSlicedProp`：斜放的大型建筑。按渲染时给出的占地轮廓切成一格宽的竖条，每条在自己那一列的前沿参与 Y 排序，人物绕着斜放的房子走也能正确遮挡。
 - `RetroCycleSprite`：调色板循环（火焰、熔岩、水），同一张图可以配合任何定义了同名区间的调色板使用。
 - `IsoMath`：等距坐标换算，屏幕向量到 8/16 方向，以及“地面速度”换算。
 
@@ -94,7 +95,7 @@ GODOT=/path/to/godot ./demo/bake_demo.sh
 godot --path . res://examples/mir_style/scenes/village.tscn
 ```
 
-让 AI 制作新角色（外观、武器、怪物）时，可以使用仓库自带的 Claude Code skill：[`.claude/skills/mir-character`](.claude/skills/mir-character/SKILL.md)。
+让 AI 制作新角色（外观、武器、怪物）时，可以使用仓库自带的 Claude Code skill：[`.claude/skills/mir-character`](.claude/skills/mir-character/SKILL.md)。房子和树用 [`.claude/skills/mir-scenery`](.claude/skills/mir-scenery/SKILL.md)。
 
 ## 目录
 
@@ -102,7 +103,7 @@ godot --path . res://examples/mir_style/scenes/village.tscn
 addons/retro_iso/          ← 插件本体（发布的就是这个目录）
   blender/                 Blender 渲染脚本
   core/                    RetroPalette · IsoSpriteSet · IsoMath · 烘焙器 · RetroLighting
-  runtime/                 RetroScreen · RetroLight · IsoActor · IsoProp · RetroCycleSprite
+  runtime/                 RetroScreen · RetroLight · IsoActor · IsoProp · IsoSlicedProp · RetroCycleSprite
   shaders/                 后处理 / 受光精灵 / 调色板循环
   editor/                  面板 · 调色板导入器 · 项目设置
   cli/                     无界面 CLI

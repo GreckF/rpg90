@@ -251,16 +251,69 @@ python examples/mir_style/blender/contact_sheet.py examples/mir_style/renders/pr
 **怪物**（腐尸）用同一个工具包：身体更瘦（`build=0.85`），灰绿色皮肤，破布裙（下摆随机撕开），骨爪，自发光的红眼。
 动画用 `style="ghoul"`：在所有关键帧上叠加驼背、屈膝、双臂前伸的基础姿势。这是这类游戏量产怪物的常用办法：一套骨架和动作配许多外形。
 
-**道具**都是单帧 `static` 动作：树、房子、井、路灯、石头、金币、两种朝向的篱笆。只有一个细节要注意，就是**原点放在哪**：
+**小道具**（井、路灯、石头、金币、两种朝向的篱笆）都是单帧 `static` 动作，原点在底部中心，也就是它所在的格子。
 
-- 树、井、路灯：原点在底部中心，就是它所在的格子
-- 房子：占 3×2 格，**原点放在前墙底边的中点**。Y 排序按原点的 y 值比较，原点在前墙，角色走到房子前面就画在房子前，走到后面会被挡住
+### 4.1 房子和树：和角色同一套思路
+
+第一版的房子是几个方盒子加一个三角屋顶，树是几团球。和第一版角色的问题一样：**零件太少、材质太干净、光太平**。
+现在的场景工具包 `blender/mir_scenery.py` 按角色的经验重做：
+
+![房子和树](images/mir/scenery.png)
+
+| | 做法 |
+|---|---|
+| 房子 | 石砌台基、木构架（角柱、檐檩、腰枋）、白灰墙（墙脚有返潮的脏污，按世界坐标高度混色）、格子窗、双开板门和门环、石阶 |
+| 屋顶 | 一个按函数生成的曲面：坡面下凹（`(1-v)^1.45`）、四角起翘，加上瓦垄（`abs(sin)`）和瓦行；正脊两端上卷，檐口一排瓦当，山面有博风板 |
+| 细节 | 门两侧挂红灯笼（自发光）、柴垛、水缸、草垛；铺子有柜台、货物、布篷、空白的布幌子、木桶 |
+| 树 | 树干和枝条用 loft，树冠由几百张带透明贴图的“叶片卡”组成，内部再放一团不透明的“芯”，所以树冠有分量、边缘却是参差的叶子 |
+| 树叶着色 | 叶片卡的法线用**所在叶团的外法线**（面属性 `cn`）代替卡片自己的随机法线：叶团有清楚的亮面和暗面，而不是一片噪点；再乘上环境光遮蔽，团与团之间的缝隙是暗的 |
+| 光 | 与角色相同的强对比光（`SCENE`：环境光 0.15，主光 5.0），烘焙时同样用 `--matte 000000` 得到深色细边 |
+
+每种房子、每棵树各自一个精灵集（`house_se.res`、`tree_a.res`……）：阴影是整个集合一次渲染的，
+如果几个变体放在同一个集合里，它们的影子会叠在一起。
+
+### 4.2 斜着放的房子
+
+当年的游戏里，房子大多斜放：两面墙都看得见，屋顶有体积。斜放在 Blender 里只是把整栋房子绕 Z 轴转 ±45°：
 
 ```python
-# House: footprint x in [-1.5, 1.5], y in [0, 2]; origin = front edge
+for kind in ("house", "shop"):
+    for suffix, angle in (("se", 45.0), ("sw", -45.0)):   # 门朝右下 / 左下
+        fp, markers = ms.house("%s_%s" % (kind, suffix), M, kind=kind, angle=angle)
+        layers = [{"name": ..., "footprint": fp, "markers": markers}]
 ```
 
-在 Godot 里，被 `IsoProp.TARGET_GROUP` 组里的角色走到后面时，树和房子会自动半透明（`occlusion_fade`）。
+难的是**遮挡**。Y 排序只拿一个 y 值比较，可斜放的房子左墙和右墙的“前后位置”不一样：
+站在左墙前面的人，和站在右墙后面的人，y 值可能完全一样。旧做法（原点放在前墙）对斜放的房子行不通。
+
+插件为此加了两样东西：
+
+1. **占地轮廓（footprint）**：渲染配置里给图层一个 `footprint`（Blender 单位的地面多边形），
+   `render_iso_sprites.py` 把它投影成屏幕像素写进 manifest，烘焙后存在 `sprite_set.meta["footprints"]`。
+   同样，`markers`（灯笼的位置）存在 `meta["markers"]`，游戏用它在灯笼下面放 `RetroLight`。
+2. **`IsoSlicedProp`**：把整张房子图切成一格宽（48 px）的竖条，每一条是一个单独参与 Y 排序的子节点，
+   放在这一列里**占地轮廓最靠前的那条边**上。当年的引擎也是这样把墙拆成一块块来排序的。
+
+![走到房子后面](images/mir/behind.png)
+
+```gdscript
+var b := IsoSlicedProp.new()
+b.sprite_set = preload("res://examples/mir_style/assets/house_se.res")
+b.position = world.cell_to_pos(c)          # 原点 = 房子中心所在的格子
+objects.add_child(b)
+for off in b.get_footprint_cells():        # 轮廓覆盖的格子不能走
+    world.block(c + off)
+```
+
+所有竖条共用一个材质，整栋房子在原点这一个点上采样光照（shader 参数 `use_foot_point` / `foot_point_world`）。
+**踩过的坑**：一开始让每一条按自己的位置采样，后来又按每列像素的 x 采样，夜里墙上都出现一道道竖纹——
+光照分成 6 档（`light_bands`），宽的物体横跨好几档。当年的游戏也是整栋房子统一受光。
+地上的影子是一个单独的子节点，放在图片的最上沿，因此总是排在站在影子里的人下面。
+树（`IsoProp`）也一样有影子，`shadow_opacity` 调深浅。
+
+角色走到房子或树后面时，它们会自动半透明（`occlusion_fade`，被 `IsoProp.TARGET_GROUP` 组里的节点触发）。
+
+做新的房子和树时，可以让 AI 使用仓库里的 skill：`.claude/skills/mir-scenery/SKILL.md`。
 
 ---
 
@@ -312,7 +365,7 @@ func _paint_ground() -> void:
 
 ```
 GROUND:  '.' 草地   ',' 泥路   '#' 石板
-OBJECTS: T 树  H 房子  W 井  L 路灯  R 石头  - | 篱笆  G 刷怪点  P 出生点
+OBJECTS: T 树  H J 房子  S D 铺子（H S 门朝右下，J D 门朝左下）  W 井  L 路灯  R 石头  - | 篱笆  G 刷怪点  P 出生点
 ```
 
 ---
@@ -325,7 +378,7 @@ OBJECTS: T 树  H 房子  W 井  L 路灯  R 石头  - | 篱笆  G 刷怪点  P 
 retro_iso_cli.gd palette-from --manifest "<所有 manifest，逗号分隔>" --colors 256 \
   --reserve res://addons/retro_iso/palettes/ashen256.gpl:fire \
   --tint "0.2,0.24,0.42;0.55,0.55,0.7" \
-  --weight terrain:12,props:4 \
+  --weight terrain:12,house:3,shop:3,tree:3,pine:3 \
   --out assets/mir_auto.res
 ```
 
@@ -338,16 +391,16 @@ retro_iso_cli.gd palette-from --manifest "<所有 manifest，逗号分隔>" --co
 
 `--tint` 让采样像素再乘上指定颜色（这里是夜晚环境光，以及一个半亮的过渡色）后一起参与中位切分，调色板就为光照会产生的颜色留出了位置。原则是：**调色板要覆盖最终画面的颜色，而不只是素材的颜色。**
 
-- `--weight terrain:12,props:4`：**第二个坑**。换成写实角色后，主角和怪物有约 2600 帧，地表只有 3 张图。
+- `--weight terrain:12,house:3,shop:3,tree:3,pine:3`：**第二个坑**。换成写实角色后，主角和怪物有约 2600 帧，地表只有 3 张图。
   按像素平均分配颜色时，地面几乎分不到颜色，夜里的泥路变成一块块暗红色。
-  可是地面占了屏幕的大部分，所以让路径里含 `terrain` 的 manifest 按 12 倍计算，道具按 4 倍。
+  可是地面占了屏幕的大部分，所以让路径里含 `terrain` 的 manifest 按 12 倍计算，房子和树按 3 倍（按路径子串匹配）。
   原则同上：**颜色预算按“在屏幕上占多大面积”分配，而不是按素材数量。**
 
 ---
 
 ## 7. 烘焙
 
-`bake.sh` 依次做四件事：生成调色板、烘焙主角和怪物、烘焙道具、烘焙地表。全部完成大约一分钟：
+`bake.sh` 依次做四件事：生成调色板、烘焙主角和怪物、烘焙房子、树和道具、烘焙地表。全部完成大约一分钟：
 
 ```
 hero.res     ~850 KB   8 方向 × 7 动作 × 6 层 + 阴影，裁边去重后约 1700 帧
@@ -368,7 +421,7 @@ Village (Node2D, village.gd)
 │     palette = mir_auto.res, ground_squash = 0.667,
 │     light_bands = 6, band_dither = 0.25
 ├── Ground (TileMapLayer, z = -10) tile_set = terrain.res, material = lit_ground.tres
-├── World (Node2D, y_sort_enabled) 所有角色、怪物、道具、金币
+├── World (Node2D, y_sort_enabled) 所有角色、怪物、房子（IsoSlicedProp）、树、道具、金币
 └── Hud (CanvasLayer 100)          名字、血条、状态栏
 ```
 

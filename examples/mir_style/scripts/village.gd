@@ -13,14 +13,28 @@ const TERRAIN := preload("res://examples/mir_style/assets/terrain.res")
 const HERO := preload("res://examples/mir_style/assets/hero.res")
 const GHOUL := preload("res://examples/mir_style/assets/ghoul.res")
 const PROPS := {
-	"T": preload("res://examples/mir_style/assets/tree.res"),
-	"H": preload("res://examples/mir_style/assets/house.res"),
 	"W": preload("res://examples/mir_style/assets/well.res"),
 	"L": preload("res://examples/mir_style/assets/lamp.res"),
 	"R": preload("res://examples/mir_style/assets/rocks.res"),
 	"-": preload("res://examples/mir_style/assets/fence.res"),
 	"|": preload("res://examples/mir_style/assets/fence.res"),
 }
+## Buildings stand at 45 degrees: "se" = door facing down-right, "sw" =
+## down-left. Each is an IsoSlicedProp, sorted strip by strip.
+const BUILDINGS := {
+	"H": preload("res://examples/mir_style/assets/house_se.res"),
+	"J": preload("res://examples/mir_style/assets/house_sw.res"),
+	"S": preload("res://examples/mir_style/assets/shop_se.res"),
+	"D": preload("res://examples/mir_style/assets/shop_sw.res"),
+}
+## 'T' picks one of these per cell (two broadleaf trees, twice as often as the pine).
+const TREES := [
+	preload("res://examples/mir_style/assets/tree_a.res"),
+	preload("res://examples/mir_style/assets/tree_b.res"),
+	preload("res://examples/mir_style/assets/tree_a.res"),
+	preload("res://examples/mir_style/assets/tree_b.res"),
+	preload("res://examples/mir_style/assets/pine.res"),
+]
 
 ## Ground: '.' grass  ',' dirt road  '#' cobblestone. Each character is one
 ## 48x32 cell; tiles come from 8x8-cell terrain sheets so they join up.
@@ -53,29 +67,30 @@ const GROUND := [
 	".................,,.................",
 ]
 
-## Objects: T tree  H house (front-centre cell; the house covers 3x2 cells)
+## Objects: T tree  H J house  S D shop (centre cell; H S face down-right,
+## J D down-left; they block the cells under their footprint)
 ## W well  L lamp post  R rocks  - | fences  G monster spawn  P player start.
 const OBJECTS := [
 	"T  T  T  T  T  T  T  T  T  T  T  T  ",
 	"                                    ",
+	"T     T                        T   T",
+	"                                    ",
+	"    T                   T           ",
 	"T                                  T",
-	"       T                    T       ",
-	"    T                               ",
-	"T                              T   T",
-	"                          R         ",
-	"     T       H    H    H     G      ",
-	"T                          T       T",
-	"        R  L            L       T   ",
+	"        H       S         J     G   ",
+	"T                                   ",
+	"                                   T",
+	"     R      L            L      T   ",
 	"                                    ",
 	"                                    ",
 	"                  W                 ",
 	"                                    ",
 	"   R             P              G   ",
 	"                                    ",
-	"           L            L     R     ",
-	"T --- ----                         T",
-	" |        |                 G       ",
-	" |        |             T           ",
+	"           L            L           ",
+	"T --- ----                  D      T",
+	" |        |                         ",
+	" |        |             T         G ",
 	"T|   G    |                      T T",
 	" |        |  T        T             ",
 	" |      G |                  T      ",
@@ -152,13 +167,15 @@ func _place_objects() -> void:
 					_player_start = c
 				"G":
 					_spawns.append(c)
-				"H":
-					var p := _prop(ch, c)
-					p.position += Vector2(0, 16)  # origin = the house's front edge
-					for dx in range(-1, 2):
-						for dy in range(-1, 1):
-							world.block(c + Vector2i(dx, dy))
-				"T", "W", "L", "R", "-", "|":
+				"H", "J", "S", "D":
+					_building(ch, c)
+				"T":
+					var t := IsoProp.new()
+					t.sprite_set = TREES[(c.x * 7 + c.y * 3) % TREES.size()]
+					t.position = world.cell_to_pos(c)
+					objects.add_child(t)
+					world.block(c)
+				"W", "L", "R", "-", "|":
 					var p := _prop(ch, c)
 					if ch == "-":
 						p.layer = "fence_h"
@@ -179,9 +196,32 @@ func _prop(ch: String, c: Vector2i) -> IsoProp:
 	var p := IsoProp.new()
 	p.sprite_set = PROPS[ch]
 	p.position = world.cell_to_pos(c)
-	p.occlusion_fade = ch in ["T", "H"]
+	p.occlusion_fade = false
 	objects.add_child(p)
 	return p
+
+
+## A diagonal building: drawn in cell-wide strips that each depth-sort at the
+## footprint's front edge, blocking the cells it stands on; its lanterns
+## (markers from the render) get lights.
+func _building(ch: String, c: Vector2i) -> void:
+	var b := IsoSlicedProp.new()
+	b.sprite_set = BUILDINGS[ch]
+	b.position = world.cell_to_pos(c)
+	objects.add_child(b)
+	for off in b.get_footprint_cells():
+		world.block(c + off)
+	var markers: Dictionary = b.sprite_set.meta.get("markers", {})
+	for l in markers:
+		for m in markers[l]:
+			var light := RetroLight.new()
+			var p: Vector3 = markers[l][m]
+			light.position = Vector2(p.x, p.y)  # lights work on the ground plane
+			light.radius = 110.0
+			light.energy = 1.0
+			light.color = Color(1.0, 0.55, 0.3)
+			light.flicker = 0.12
+			b.add_child(light)
 
 
 func _spawn_player(c: Vector2i) -> void:

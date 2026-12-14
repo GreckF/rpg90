@@ -9,9 +9,11 @@ Everything is original and generated from code. The point is the *pipeline*:
 - a paperdoll hero: whole-outfit layers (tunic / robe / armour) that replace
   each other, plus hair and weapon layers drawn on top;
 - a monster built from the same kit and rig;
-- props and seamless 8x8-cell terrain sheets.
+- realistic buildings standing at 45 degrees and leaf-card trees from the
+  scenery kit (mir_scenery.py), with the same contrasty light;
+- small props and seamless 8x8-cell terrain sheets.
 
-    python examples/mir_style/blender/make_mir_assets.py [--only hero,ghoul,props,terrain] [--preview]
+    python examples/mir_style/blender/make_mir_assets.py [--only hero,ghoul,scenery,props,terrain] [--preview]
     # or: blender -b -P examples/mir_style/blender/make_mir_assets.py -- [...]
 
 Output: examples/mir_style/renders/<asset>/ (git-ignored). Then run
@@ -31,6 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "demo", "blender"))
 import render_iso_sprites as ris  # noqa: E402
 sys.path.insert(0, HERE)
 import mir_character as mc  # noqa: E402
+import mir_scenery as ms  # noqa: E402
 # Primitive/material/rig helpers shared with the main demo.
 from make_demo_assets import collection, link, material, prim, reset_scene  # noqa: E402
 
@@ -46,6 +49,10 @@ OBLIQUE = {
     "ambient": [0.32, 0.31, 0.30],
     "key_energy": 3.6,
 }
+
+# Buildings and trees: the characters' contrasty light (dark shadows, strong
+# key) so they sit together; the terrain keeps the flat daylight.
+SCENE = dict(OBLIQUE, ambient=[0.15, 0.145, 0.14], key_energy=5.0)
 
 HERO_ACTIONS = [
     # name, Blender action, start, end, frames, fps, loop
@@ -197,70 +204,44 @@ def blob(name, mat, loc, r, col, strength=0.25, seed=0):
     return o
 
 
-def gable_roof(name, mat, w, d, h, base_z, y0, overhang=0.18):
-    """Roof ridge along X over a w x d footprint starting at y0."""
-    x0, x1 = -w / 2 - overhang, w / 2 + overhang
-    ya, yb, ym = y0 - overhang, y0 + d + overhang, y0 + d / 2
-    zt = base_z + h
-    verts = [(x0, ya, base_z), (x1, ya, base_z), (x1, ym, zt), (x0, ym, zt), (x0, yb, base_z), (x1, yb, base_z)]
-    faces = [(0, 1, 2, 3), (3, 2, 5, 4)]
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)
-    o = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(o)
-    o.data.materials.append(mat)
-    s = o.modifiers.new("solid", "SOLIDIFY")
-    s.thickness = 0.08
-    return o
+def render_scenery(preview=False):
+    """Buildings (two designs x two diagonal turns) and three trees."""
+    reset_scene()
+    M = ms.scenery_mats()
+    houses = []
+    for kind in ("house", "shop"):
+        # +45: long side runs up-right, door faces down-right (SE);
+        # -45: long side runs up-left, door faces down-left (SW).
+        for suffix, angle in (("se", 45.0), ("sw", -45.0)):
+            name = "%s_%s" % (kind, suffix)
+            fp, markers = ms.house(name, M, kind=kind, angle=angle)
+            houses.append({"name": name, "collection": name, "footprint": fp, "markers": markers})
+    ms.broadleaf("tree_a", M, seed=1)
+    ms.broadleaf("tree_b", M, seed=7, height=3.5, spread=1.5, leaf="leaf2")
+    ms.pine("pine", M, seed=3)
+    # One sprite set per object: the shadow pass shows every layer of a set
+    # at once, so variants standing on the same spot get their own sets.
+    common = dict(SCENE, directions=1, samples=24 if preview else 64, shadow=True, transparent_bounces=48)
+    for h in houses[:2] if preview else houses:
+        ris.render(dict(common, output=os.path.join(OUT, h["name"]), frame_size=[384, 336], anchor=[0.42, 0.64],
+                        layers=[h]), OUT)
+    for n in ("tree_a", "tree_b", "pine"):
+        ris.render(dict(common, output=os.path.join(OUT, n), frame_size=[320, 320], anchor=[0.42, 0.86],
+                        layers=[{"name": n, "collection": n}]), OUT)
 
 
 def render_props():
     reset_scene()
-    bark = material("p_bark", (0.3, 0.2, 0.12), rough=0.9, grit=0.5, scale=6, bump=0.8)
-    leaves = material("p_leaves", (0.22, 0.5, 0.16), rough=0.8, grit=0.5, scale=12, bump=0.9)
-    leaves2 = material("p_leaves2", (0.3, 0.58, 0.18), rough=0.8, grit=0.5, scale=12, bump=0.9, seed=5)
-    plaster = material("p_plaster", (0.86, 0.8, 0.66), rough=0.9, grit=0.25, scale=10, bump=0.3)
     beam = material("p_beam", (0.28, 0.17, 0.09), rough=0.8, grit=0.4, scale=8)
-    roof = material("p_roof", (0.55, 0.16, 0.1), rough=0.75, grit=0.45, scale=14, bump=0.7, voronoi=0.25)
     stone = material("p_stone", (0.55, 0.53, 0.5), rough=0.9, grit=0.45, scale=5, bump=0.8, voronoi=0.4)
-    water = material("p_water", (0.05, 0.12, 0.2), metallic=0.3, rough=0.1, grit=0.1)
-    window = material("p_window", (0.15, 0.2, 0.28), rough=0.2, grit=0.1, emission=(1.0, 0.7, 0.35, 0.0))
-    lantern = material("p_lantern", (1.0, 0.8, 0.4), grit=0.0, emission=(1.0, 0.75, 0.35, 6.0))
     gold = material("p_gold", (1.0, 0.78, 0.25), metallic=1.0, rough=0.25, grit=0.2)
 
-    # Tree
-    c = collection("tree")
-    t = prim("cone", "trunk", bark, loc=(0, 0, 0.9), scale=(0.22, 0.22, 0.9), vertices=10, radius1=1, radius2=0.45, smooth=True)
-    link(t, c)
-    for i, (x, y, z, r) in enumerate([(0, 0, 2.2, 0.8), (-0.45, 0.1, 1.85, 0.6), (0.5, -0.05, 1.9, 0.62),
-                                      (0.15, 0.35, 2.6, 0.55), (-0.2, -0.3, 2.55, 0.5), (0.0, 0.0, 2.95, 0.45)]):
-        blob("leaf%d" % i, leaves if i % 2 else leaves2, (x, y, z), r, c, seed=i)
+    # Well and lamp post from the scenery kit
+    M = ms.scenery_mats()
+    ms.well("well", M)
+    ms.lamp("lamp", M)
 
-    # House: footprint x in [-1.5, 1.5], y in [0, 2]; origin = front edge
-    # centre, so y-sorting treats the front wall as the house's position.
-    c = collection("house")
-    link(prim("cube", "walls", plaster, loc=(0, 1, 0.9), scale=(1.5, 1.0, 0.9)), c)
-    for x in (-1.5, -0.5, 0.5, 1.5):
-        link(prim("cube", "post%.1f" % x, beam, loc=(x, -0.01, 0.9), scale=(0.07, 0.04, 0.9)), c)
-    link(prim("cube", "lintel", beam, loc=(0, -0.01, 1.75), scale=(1.55, 0.05, 0.06)), c)
-    link(prim("cube", "sill", stone, loc=(0, 1, 0.08), scale=(1.56, 1.06, 0.08)), c)
-    link(prim("cube", "door", beam, loc=(0, -0.02, 0.6), scale=(0.3, 0.03, 0.6), bevel=0.02), c)
-    for x in (-1.0, 1.0):
-        link(prim("cube", "win%.0f" % x, window, loc=(x, -0.02, 1.05), scale=(0.22, 0.02, 0.22)), c)
-        link(prim("cube", "winf%.0f" % x, beam, loc=(x, -0.03, 1.05), scale=(0.25, 0.015, 0.025)), c)
-    link(gable_roof("roof", roof, 3.0, 2.0, 1.1, 1.8, 0.0), c)
-    link(prim("cube", "chimney", stone, loc=(0.9, 1.3, 2.6), scale=(0.16, 0.16, 0.45)), c)
-
-    # Well
-    c = collection("well")
-    link(prim("cyl", "ring", stone, loc=(0, 0, 0.3), scale=(0.42, 0.42, 0.3), vertices=14), c)
-    link(prim("cyl", "water", water, loc=(0, 0, 0.55), scale=(0.33, 0.33, 0.02), vertices=14), c)
-    for x in (-0.38, 0.38):
-        link(prim("cube", "wpost%.1f" % x, beam, loc=(x, 0, 0.85), scale=(0.04, 0.04, 0.55)), c)
-    link(prim("cyl", "axle", beam, loc=(0, 0, 1.2), scale=(0.035, 0.035, 0.4), rot=(0, math.pi / 2, 0), vertices=8), c)
-    link(gable_roof("wroof", roof, 0.9, 0.8, 0.35, 1.38, -0.4, overhang=0.08), c)
-
-    # Fence segments (one per grid axis) and a lamp post
+    # Fence segments, one per grid axis
     for name, axis in (("fence_h", "X"), ("fence_v", "Y")):
         c = collection(name)
         rot = (0, 0, 0) if axis == "X" else (0, 0, math.pi / 2)
@@ -269,10 +250,6 @@ def render_props():
             link(prim("cube", name + "_p%.2f" % k, beam, loc=loc, scale=(0.05, 0.05, 0.38), bevel=0.01), c)
         for z in (0.3, 0.6):
             link(prim("cube", name + "_r%.1f" % z, beam, loc=(0, 0, z), scale=(0.5, 0.025, 0.035), rot=rot), c)
-    c = collection("lamp")
-    link(prim("cyl", "lpost", beam, loc=(0, 0, 0.9), scale=(0.045, 0.045, 0.9), vertices=8), c)
-    link(prim("cube", "larm", beam, loc=(0.12, 0, 1.72), scale=(0.15, 0.025, 0.025)), c)
-    link(prim("cube", "lbox", lantern, loc=(0.24, 0, 1.56), scale=(0.07, 0.07, 0.1), bevel=0.01), c)
 
     # Rocks and a pile of gold
     c = collection("rocks")
@@ -282,12 +259,10 @@ def render_props():
     for i, (x, y, z) in enumerate([(0, 0, 0.02), (0.06, 0.04, 0.05), (-0.05, 0.03, 0.04), (0.02, -0.05, 0.06), (0, 0.01, 0.09)]):
         link(prim("cyl", "coin%d" % i, gold, loc=(x, y, z), scale=(0.07, 0.07, 0.012), rot=(0.2 * i, 0.15 * i, 0), vertices=10), c)
 
-    common = dict(OBLIQUE, directions=1, samples=32)
+    common = dict(SCENE, directions=1, samples=32)
     for name, size, anchor in [
-        ("tree", [160, 192], [0.5, 0.9]),
-        ("house", [208, 224], [0.5, 0.9]),
-        ("well", [80, 112], [0.5, 0.8]),
-        ("lamp", [48, 112], [0.5, 0.9]),
+        ("well", [96, 128], [0.5, 0.78]),
+        ("lamp", [48, 128], [0.5, 0.9]),
         ("rocks", [64, 48], [0.5, 0.7]),
         ("gold", [32, 24], [0.5, 0.65]),
     ]:
@@ -411,12 +386,18 @@ def render_terrain():
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
-    only = {"hero", "ghoul", "props", "terrain"}
+    only = {"hero", "ghoul", "scenery", "props", "terrain"}
     if "--only" in argv:
         only = set(argv[argv.index("--only") + 1].split(","))
     if "--preview" in argv:
-        render_hero(preview=True)
+        # quick look: the hero, or with --only scenery the buildings and trees
+        if only == {"scenery"}:
+            render_scenery(preview=True)
+        else:
+            render_hero(preview=True)
         return
+    if "scenery" in only:
+        render_scenery()
     if "terrain" in only:
         render_terrain()
     if "props" in only:
